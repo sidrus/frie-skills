@@ -1,6 +1,6 @@
 {
   "name": "frie-dotnet",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Brandon Frie's C# and .NET language standards, and a hook that denies a C# or Razor edit until its references are read.",
   "author": {
     "name": "Brandon Frie"

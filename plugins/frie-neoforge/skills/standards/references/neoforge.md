@@ -68,8 +68,9 @@ The tick paths are `tick`, `animateTick`, `entityInside`, and any frequently fir
 
 - **Unit tests** run on JUnit through ModDevGradle's `unitTest` support and `net.neoforged:testframework`. Registries and the mod load, but no level exists, so world reads and writes go through a map-backed fake of the narrow vanilla interfaces, kept in the test fixtures.
 - **GameTests** are the engine-hosted tests, covering entities, block updates, structure placement, and events end to end. They live in a `gameTest` source set that the dev runs bind to the mod and the jar never contains, in the same packages as the code they test so they can reach package-private members.
-- A GameTest name becomes a resource path, so it is lowercase snake case that keeps all three parts, such as `admits_refuses_zombie_when_destination_is_mining_dimension`.
+- A GameTest name becomes a resource path, so it is lowercase snake case that keeps all three parts, such as `can_enter_refuses_zombie_when_destination_is_mining_dimension`.
 - Inside a GameTest, the assertions are the GameTest helper's own.
+- JUnit extensions do not run in a GameTest, so a GameTest creates its `Faker` in its first statement, through one fixture in the `gameTest` source set. The fixture reads the seed from the `faker.seed` system property or draws a new one, and logs the seed with the test's name, so the log of a failing test shows it. No GameTest class holds a `static` `Faker`, and the GameTest server run forwards `faker.seed`.
 - The gate command is the data run followed by a check that `git status --porcelain` prints nothing, then `./gradlew build`, then the repo's GameTest server run, unless the repo's `CLAUDE.md` or `AGENTS.md` specifies others. The client and server dev runs are not part of it.
 
 ## Canonical shape
@@ -84,12 +85,12 @@ public final class HostileSpawnGuard {
     @SubscribeEvent
     public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
         Level level = event.getLevel();
-        if (!level.isClientSide() && !admits(event.getEntity(), level.dimension())) {
+        if (!level.isClientSide() && !canEnter(event.getEntity(), level.dimension())) {
             event.setCanceled(true);
         }
     }
 
-    static boolean admits(Entity entity, ResourceKey<Level> dimension) {
+    static boolean canEnter(Entity entity, ResourceKey<Level> dimension) {
         if (!SanctuaryDimensions.ALL.contains(dimension)) {
             return true;
         }
