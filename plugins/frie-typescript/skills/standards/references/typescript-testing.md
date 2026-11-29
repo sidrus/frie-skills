@@ -17,16 +17,36 @@
 
 ## Data and support
 
-- Test data comes from `@faker-js/faker`. Each domain type gets one builder function, `buildOrder(overrides: Partial<Order> = {})`, that generates every property and spreads the overrides last.
+- Test data comes from `@faker-js/faker`. Each domain type gets one builder function, `buildOrder(faker: Faker, overrides: Partial<Order> = {})`, that generates every property and spreads the overrides last.
+- The seed mechanism is a `faker` fixture on the `test` function that `tests/support/` exports, and every test file imports `test` from there. The fixture creates a new `Faker` for each test, seeds it from the `FAKER_SEED` environment variable or with a new seed, and prints the seed when the test fails.
+- Nothing imports the shared `faker` instance from `@faker-js/faker`.
+- Replay a failure by setting `FAKER_SEED` to the printed seed and running that test alone with the command above.
 - The shared test-support module is `tests/support/`, holding the builders and fakes.
 - Integration tests live in `tests/integration/` and run as a separate Vitest project.
 
 ## Canonical shapes
 
-One builder per domain type, in `tests/support/`:
+The seeded `test` function, in `tests/support/`:
 
 ```ts
-export function buildOrder(overrides: Partial<Order> = {}): Order {
+const seedSchema = z.coerce.number().int().optional()
+
+export const test = baseTest.extend<{ faker: Faker }>({
+  faker: async ({ onTestFailed }, use) => {
+    const faker = new Faker({ locale: en })
+    const seed = faker.seed(seedSchema.parse(process.env.FAKER_SEED))
+    onTestFailed(() => {
+      console.error(`FAKER_SEED=${seed}`)
+    })
+    await use(faker)
+  },
+})
+```
+
+One builder per domain type, beside it:
+
+```ts
+export function buildOrder(faker: Faker, overrides: Partial<Order> = {}): Order {
   return {
     id: faker.string.uuid(),
     status: faker.helpers.arrayElement(ORDER_STATUSES),
@@ -41,9 +61,9 @@ A state-based test asserting on the value:
 
 ```ts
 describe('OrderService', () => {
-  test('rejects the order when it is already shipped', async () => {
+  test('rejects the order when it is already shipped', async ({ faker }) => {
     const service = new OrderService(new FakeShipmentGateway())
-    const order = buildOrder({ status: 'shipped' })
+    const order = buildOrder(faker, { status: 'shipped' })
 
     const result = await service.ship(order)
 
