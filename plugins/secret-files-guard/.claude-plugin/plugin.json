@@ -1,7 +1,7 @@
 {
   "name": "secret-files-guard",
-  "version": "2.1.1",
-  "description": "Denies tool calls that reach a secrets file (.env, *.local.json, credential stores, private keys) through a path or a glob.",
+  "version": "2.2.0",
+  "description": "Denies tool calls that reach a secrets file (.env, *.local.json, credential stores, private keys) through a path or a glob, and withholds tool output that holds a value from one.",
   "author": {
     "name": "Brandon Frie"
   },
