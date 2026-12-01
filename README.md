@@ -112,18 +112,7 @@ claude plugin test plugins/frie-java
 claude plugin test plugins/frie-neoforge
 claude plugin test plugins/frie-typescript
 claude plugin test plugins/secret-files-guard
-npx -y -p typescript@5.9.3 tsc -p plugins/frie-core/tsconfig.json
-npx -y -p typescript@5.9.3 tsc -p plugins/frie-gamedev/tsconfig.json
-npx -y -p typescript@5.9.3 tsc -p plugins/frie-dotnet/tsconfig.json
-npx -y -p typescript@5.9.3 tsc -p plugins/frie-aspnet/tsconfig.json
-npx -y -p typescript@5.9.3 tsc -p plugins/frie-python/tsconfig.json
-npx -y -p typescript@5.9.3 tsc -p plugins/frie-java/tsconfig.json
-npx -y -p typescript@5.9.3 tsc -p plugins/frie-neoforge/tsconfig.json
-npx -y -p typescript@5.9.3 tsc -p plugins/frie-typescript/tsconfig.json
-npx -y -p typescript@5.9.3 tsc -p plugins/secret-files-guard/tsconfig.json
 ```
-
-The type check reads the declarations Claude Code writes to each plugin's `.claude-plugin/types` folder when a session loads the plugin from this folder.
 
 ## Evals
 
