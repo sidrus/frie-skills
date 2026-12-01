@@ -1,14 +1,11 @@
 export type ToolInput = { readonly tool: string; readonly [field: string]: unknown }
 
-export const DENY_REASON =
-  'Blocked: this call reaches a secrets file (.env, *.local.json, .envrc, .npmrc, .pypirc, .netrc, .git-credentials, .pgpass, .my.cnf, .vault-token, a cloud or container credential file, a .NET UserSecrets folder, terraform state, a *secret* config file, a private key, or a .pem, .p12, .pfx, .jks, .keystore, or .key file), directly, through a symlink, or through a glob that can match one. Those files are off limits to every tool. Rewrite it with a more specific pattern that cannot match them, such as the exact file name (appsettings.json, .env.example, .env.ctmpl) or an explicit list of files. A file test such as [ -f .env ] is allowed.'
-
 const SECRET_NAMES = new RegExp(
   [
-    String.raw`local\.json`,
+    String.raw`(?<![a-z])local\.json`,
     String.raw`appsettings[^\s"']*[*?]`,
-    String.raw`(?<![\w.-])\.env(?!\.(ctmpl|example)\b)(?![\w-])`,
-    String.raw`(?<=[\w-])(?<!process|import\.meta)\.env(?![\w.-])`,
+    String.raw`(?<![\w.-])\.env(?!\.(ctmpl|example|sample|template|dist|defaults)\b)(?![\w-])`,
+    String.raw`(?<=[\w-])(?<!process|import\.meta|\bself|\bthis)\.env(?![\w.-])`,
     String.raw`(?<![\w.-])(\.envrc|\.npmrc|\.pypirc|\.netrc|_netrc|\.git-credentials|\.pgpass|\.my\.cnf|\.vault-token)(?![\w.-])`,
     String.raw`(?<![\w-])id_(rsa|dsa|ecdsa|ed25519)(?![\w.-]*\.pub(?![\w.-]))`,
     String.raw`\.(pem|p12|pfx|jks)(?![\w.-])`,
@@ -21,31 +18,72 @@ const SECRET_NAMES = new RegExp(
     String.raw`\.kube[/\\]config(?![\w.-])`,
     String.raw`\.docker[/\\]config\.json`,
     String.raw`\.claude[/\\]\.credentials\.json`,
+    String.raw`gcloud[/\\](application_default_credentials\.json|credentials\.db|access_tokens\.db|legacy_credentials)`,
+    String.raw`\.azure[/\\](msal_token_cache|accessTokens|service_principal_entries)`,
+    String.raw`gh[/\\]hosts\.yml`,
+    String.raw`[/\\]proc[/\\]\S+[/\\]environ\b`,
   ].join('|'),
   'i',
 )
-
 const KEY_FILE = /\.key$/i
-const EXISTENCE_TEST = /(\btest|\[\[?)\s+-[edfhLrsx]\s+("[^"$`]*"|'[^']*'|[^\s;&|\]$`"']+)\s*(\]\]?)?/g
-const PATCH_HEADER = /^(\*\*\* (Add|Update|Delete) File:|\*\*\* Move to:|--- |\+\+\+ )/
-const QUOTING = /["'\\]/g
-const TOKEN_SEPARATOR = /[\s;|&<>()=,`]+/
-const GLOB_CHARACTER = /[*?[]/
-const GLOB_LITERAL = /[.+^$(){}|]/g
-const BRACE_GROUP = /\{([^{}]*,[^{}]*)\}/
-const MAX_EXPANSIONS = 256
-const DOT_FILES = ['.env', '.env.local', '.envrc', '.npmrc', '.pypirc', '.netrc', '.git-credentials', '.pgpass', '.my.cnf', '.vault-token']
-const KEY_FILES = ['id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', 'x.pem', 'x.p12', 'x.pfx', 'x.jks', 'x.keystore', 'terraform.tfstate']
-const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'NotebookEdit', 'Grep'])
+const SAMPLE_SECRET_FILES = [
+  '.env',
+  '.env.local',
+  '.envrc',
+  '.npmrc',
+  '.pypirc',
+  '.netrc',
+  '.git-credentials',
+  '.pgpass',
+  '.my.cnf',
+  '.vault-token',
+  'id_rsa',
+  'id_dsa',
+  'id_ecdsa',
+  'id_ed25519',
+  'x.pem',
+  'x.p12',
+  'x.pfx',
+  'x.jks',
+  'x.keystore',
+  'x.key',
+  'terraform.tfstate',
+]
+const ORDINARY_FILE = 'readme.md'
+
+const PATH_FIELD = /path|file|dir|uri/i
 const RIDER_PREFIX = 'mcp__rider__'
+const PATCH_HEADER = /^(\*\*\* (Add|Update|Delete) File:|\*\*\* Move to:|--- |\+\+\+ )/
+const EXISTENCE_TEST =
+  /(?<=(^|[;&|(!]|\b(if|elif|while|until))\s*)(\btest|\[\[?)\s+-[edfhLrsx]\s+("[^"$`]*"|'[^']*'|[^\s;&|\]$`"']+)\s*(\]\]?)?/gm
+const GIT_MESSAGE =
+  /(?<=\bgit\b[^;&|\n]*\b(commit|tag|merge|stash|notes)\b[^;&|\n]*\s(-m|--message)[=\s])("[^"$`]*"|'[^']*')/g
+
+const QUOTING =/["'\\]/g
+const EXTGLOB = /([@?*+!])\(([^()]*)\)/g
+const WHITESPACE = /\s+/
+const BRACE_GROUP =/\{([^{}]*,[^{}]*)\}/
+const MAX_EXPANSIONS = 256
+const TOKEN_SEPARATOR = /[\s;|&<>()=,`]+/
+const DOT_GLOB_SWITCH = /\bdotglob\b|\bGLOBIGNORE=/
+const GLOB_CHARACTER = /[*?[]/
+const BARE_STAR = /^\*+$/
+const POSIX_CLASS_BRACKET = /\[[!^]?[^\]]*\[:\w+:\][^\]]*\]/g
+const CARET_NEGATION = /\[\^/g
+const GLOB_LITERAL = /[.+^$(){}|]/g
 
 function selectStrings(values: unknown[]): string[] {
   return values.filter((value): value is string => typeof value === 'string')
 }
 
-function listRiderPaths(call: ToolInput): string[] {
-  const paths = Array.isArray(call.paths) ? call.paths : []
-  return selectStrings([call.file_path, call.filePath, call.pathInProject, call.directoryPath, ...paths])
+export function collectStrings(value: unknown): string[] {
+  if (typeof value === 'string') {
+    return [value]
+  }
+  if (typeof value !== 'object' || value === null) {
+    return []
+  }
+  return Object.values(value).flatMap(collectStrings)
 }
 
 function listPatchHeaders(call: ToolInput): string[] {
@@ -53,47 +91,46 @@ function listPatchHeaders(call: ToolInput): string[] {
   return patch.split('\n').filter(line => PATCH_HEADER.test(line))
 }
 
-function listTargets(call: ToolInput): string[] {
+function listPatternFields(call: ToolInput): string[] {
   switch (call.tool) {
-    case 'Bash':
-      return selectStrings([call.command]).map(command => command.replace(EXISTENCE_TEST, ''))
     case 'Grep':
-      return selectStrings([call.path, call.glob])
+      return selectStrings([call.glob])
     case 'Glob':
-      return selectStrings([call.path, call.pattern])
+      return selectStrings([call.pattern])
     case `${RIDER_PREFIX}apply_patch`:
       return listPatchHeaders(call)
     case `${RIDER_PREFIX}search_file`:
-      return [...listRiderPaths(call), ...selectStrings([call.q])]
+      return selectStrings([call.q])
     default:
-      return call.tool.startsWith(RIDER_PREFIX)
-        ? listRiderPaths(call)
-        : selectStrings([call.file_path, call.notebook_path, call.path])
+      return []
   }
 }
 
-function buildGlobPattern(glob: string): RegExp | undefined {
-  const source = glob
-    .replace(GLOB_LITERAL, '\\$&')
-    .replace(/\*/g, '[^/]*')
-    .replace(/\?/g, '[^/]')
-    .replace(/\[!/g, '[^')
-  try {
-    return new RegExp(`^${source}$`, 'i')
-  } catch {
-    return undefined
+function listCommands(call: ToolInput): string[] {
+  const commands = selectStrings([call.command]).map(command =>
+    command.replace(EXISTENCE_TEST, '').replace(GIT_MESSAGE, ''),
+  )
+  return call.tool === 'PowerShell' ? commands.map(command => command.replaceAll('\\', '/')) : commands
+}
+
+function rewriteExtglobChoice(operator: string, choices: string): string {
+  const alternatives = choices.split('|')
+  switch (operator) {
+    case '!':
+      return '*'
+    case '?':
+    case '*':
+      return `{,${alternatives.join(',')}}`
+    case '@':
+    case '+':
+      return alternatives.length > 1 ? `{${alternatives.join(',')}}` : choices
+    default:
+      throw new Error(`Unhandled extglob operator ${operator}`)
   }
 }
 
-function isRiskyGlob(token: string): boolean {
-  const base = token.split('/').pop() ?? ''
-  const pattern = GLOB_CHARACTER.test(base) ? buildGlobPattern(base) : undefined
-  if (pattern === undefined) {
-    return false
-  }
-  const reachesDotFile = base.startsWith('.') && DOT_FILES.some(name => pattern.test(name))
-  const reachesKeyFile = KEY_FILES.some(name => pattern.test(name)) && !pattern.test('readme.md')
-  return reachesDotFile || reachesKeyFile
+function rewriteExtglobs(text: string): string {
+  return text.replace(EXTGLOB, (_, operator: string, choices: string) => rewriteExtglobChoice(operator, choices))
 }
 
 function expandBraces(text: string): string[] {
@@ -113,12 +150,47 @@ function expandBraces(text: string): string[] {
   return expanded
 }
 
+function expandShellSpellings(text: string): string[] {
+  const plain = rewriteExtglobs(text.replace(QUOTING, ''))
+  const bracedWords = plain.split(WHITESPACE).filter(word => BRACE_GROUP.test(word))
+  return [plain, ...bracedWords.flatMap(expandBraces)]
+}
+
+function buildGlobPattern(glob: string): RegExp | undefined {
+  const source = glob
+    .replace(POSIX_CLASS_BRACKET, '?')
+    .replace(CARET_NEGATION, '[!')
+    .replace(GLOB_LITERAL, '\\$&')
+    .replace(/\*/g, '[^/]*')
+    .replace(/\?/g, '[^/]')
+    .replace(/\[!/g, '[^')
+  try {
+    return new RegExp(`^${source}$`, 'i')
+  } catch {
+    return undefined
+  }
+}
+
+function isRiskyGlob(token: string): boolean {
+  const base = token.split('/').pop() ?? ''
+  const pattern = GLOB_CHARACTER.test(base) ? buildGlobPattern(base) : undefined
+  if (pattern === undefined) {
+    return false
+  }
+  const canMatchLeadingDot = base.startsWith('.') || (GLOB_CHARACTER.test(base.charAt(0)) && !BARE_STAR.test(base))
+  const isBroad = pattern.test(ORDINARY_FILE)
+  return SAMPLE_SECRET_FILES.some(name => pattern.test(name) && (name.startsWith('.') ? canMatchLeadingDot : !isBroad))
+}
+
 function hasRiskyGlob(text: string): boolean {
-  return text.split(TOKEN_SEPARATOR).some(isRiskyGlob)
+  const isDotGlobOn = DOT_GLOB_SWITCH.test(text) && GLOB_CHARACTER.test(text)
+  return isDotGlobOn || text.split(TOKEN_SEPARATOR).some(isRiskyGlob)
 }
 
 export function listFilePaths(call: ToolInput): string[] {
-  return FILE_TOOLS.has(call.tool) ? selectStrings([call.file_path, call.notebook_path, call.path]) : []
+  return Object.entries(call)
+    .filter(([field]) => PATH_FIELD.test(field))
+    .flatMap(([, value]) => collectStrings(value))
 }
 
 export function isSecretPath(path: string): boolean {
@@ -126,11 +198,12 @@ export function isSecretPath(path: string): boolean {
 }
 
 export function reachesSecret(call: ToolInput): boolean {
-  const raw = listTargets(call)
-  const plain = raw.map(target => target.replace(QUOTING, '')).flatMap(expandBraces)
+  const paths = [...listFilePaths(call), ...listPatternFields(call)]
+  const raw = [...paths, ...listCommands(call)]
+  const plain = raw.flatMap(expandShellSpellings)
   return (
+    paths.some(path => KEY_FILE.test(path)) ||
     plain.some(hasRiskyGlob) ||
-    [...raw, ...plain].some(target => SECRET_NAMES.test(target)) ||
-    listFilePaths(call).some(isSecretPath)
+    [...raw, ...plain].some(target => SECRET_NAMES.test(target))
   )
 }

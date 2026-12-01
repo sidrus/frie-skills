@@ -15,7 +15,7 @@ Brandon Frie's Claude Code marketplace, `frie`. Each language, domain, or framew
 | `frie-java` | `standards`: how Java expresses the core rules | `standards-gate.ts` does the same for a `.java` file or a Gradle build or settings file | `frie-core` |
 | `frie-neoforge` | `standards`: NeoForge Minecraft mod conventions | `standards-gate.ts` does the same for a Java, JSON, TOML, or Gradle file in a project whose `gradle.properties` sets `neo_version`. It requires `frie-gamedev:standards` and the reference for that version | `frie-java`, `frie-gamedev` |
 | `frie-typescript` | `standards`: how TypeScript and React express the core rules | `standards-gate.ts` does the same for a `.ts`, `.mts`, `.cts`, or `.tsx` file | `frie-core` |
-| `secret-files-guard` | | A tool-call hook that denies a tool call that reaches a secrets file. It denies the call when the hook fails. | |
+| `secret-files-guard` | | A tool-call hook that denies a tool call that reaches a secrets file, and withholds output that holds a value from one. It denies the call when the hook fails. | |
 
 The code skills compose by layer, and each states a rule once. Installing a plugin installs its dependencies.
 
@@ -36,32 +36,47 @@ The hooks are hooks modules, which require Claude Code 2.1.330 or later. Anthrop
 
 ### secret-files-guard
 
-The guard denies a tool call whose path, command, or glob matches one of these files:
+The guard checks every tool call twice. Before the call runs, it denies one whose path, command, or glob matches one of these files. After the call runs, it withholds the output when the output holds a value from one of them.
 
 | Kind | Files |
 |---|---|
-| Environment | `.env`, `.env.*` except `.env.example` and `.env.ctmpl`, `*.env`, `.envrc` |
+| Environment | `.env`, `.env.*` except the templates `.env.example`, `.env.sample`, `.env.template`, `.env.dist`, `.env.defaults`, and `.env.ctmpl`, `*.env`, `.envrc`, `/proc/*/environ` |
 | Local settings | `*.local.json` |
-| Tool credentials | `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.git-credentials`, `.pgpass`, `.my.cnf`, `.vault-token`, `.claude/.credentials.json` |
-| Cloud and containers | `.aws/credentials`, `.kube/config`, `.docker/config.json`, `terraform.tfstate` |
+| Tool credentials | `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.git-credentials`, `.pgpass`, `.my.cnf`, `.vault-token`, `.claude/.credentials.json`, `gh/hosts.yml` |
+| Cloud and containers | `.aws/credentials`, `.kube/config`, `.docker/config.json`, `terraform.tfstate`, the gcloud and Azure CLI token files |
 | .NET | UserSecrets folders, and `dotnet user-secrets list`, which prints them |
 | Named secrets | `.json`, `.yaml`, `.yml`, `.toml`, `.properties`, and `.ini` files with `secret` in the name |
 | Keys and certificates | Private SSH keys, `.pem`, `.p12`, `.pfx`, `.jks`, `.keystore`, `.key` |
 
-How it decides:
+How the input check decides:
 
-- It strips quoting and expands brace groups before matching, so `.e''nv` and `.{e,}nv` are denied.
+- It reads the command of a `Bash`, `Monitor`, or `PowerShell` call, and every field of any tool whose name contains `path`, `file`, `dir`, or `uri`, including MCP tools and the `files` map of an `Artifact` publish.
+- It strips quoting and expands brace groups and extended globs before matching, so `.e''nv`, `.{e,}nv`, and `.@(env)` are denied.
+- It denies a glob that can match a secrets file, including one that starts with a wildcard, such as `?env` for `find -name`, and any glob after `shopt -s dotglob` or `GLOBIGNORE=`.
 - It checks `.key` only in file paths, because in Bash text it matches code such as `row.key`.
-- It allows a file test such as `[ -f .env ]`.
-- It follows a symlink in the file path of a `Read`, `Edit`, `Write`, `NotebookEdit`, or `Grep` call, and denies the call when the target is a secrets file or can't be resolved.
+- It allows a file test such as `[ -f .env ]`, and ignores the quoted message of `git commit`, `tag`, `merge`, `stash`, or `notes`.
+- It follows a symlink in a file path field and denies the call when the target is a secrets file or can't be resolved.
 
-It is a best-effort text check, so these get past it:
+How the output check decides:
 
-- A Bash command that builds a name at run time, such as `cat $(echo .e)nv`.
-- A recursive read that never mentions the file, such as `grep -r TOKEN .`.
-- A symlink in a Bash command or a Rider tool call, or inside a directory a tool searches.
+- It finds the secrets files in the session's project root and up to three folders below it, skipping `.git`, `node_modules`, `bin`, `obj`, `dist`, `build`, `target`, `.venv`, and `venv`. It also finds them in the home folder and its `.ssh`, `.aws`, `.kube`, `.docker`, `.claude`, `.azure`, `.config/gcloud`, `.config/gh`, and `.microsoft/usersecrets` folders.
+- From a JSON file it takes every string value. From any other file it takes the value of every `key=value` or `key: value` line and every other line whole. It also takes each `;`-separated part of a connection string.
+- It matches only values of 8 or more characters that hold a letter and a digit, so a word such as `Development` or `docker-desktop` never blocks output.
+- It skips a URL that is only a scheme, host, and port, such as `http://localhost:3000`, and a host with a port, such as `localhost,1433`.
+- It skips a value that also appears in a non-secret file in the same folder whose name starts the same way, such as `.env.example` beside `.env` or `appsettings.json` beside `appsettings.Local.json`, because an allowed read already shows that value.
+- It denies the call when it can't finish the check.
 
-The Claude Code sandbox's filesystem read-deny list stops all three, so add the files to it.
+These still get past it:
+
+- Output that encodes the value, such as `base64` or `rev`, from a command that builds the file name at run time.
+- A secrets file more than three folders below the project root, under a skipped folder, or outside the project and home folders.
+- A hard link to a secrets file.
+- A secret with no digit, such as a passphrase of words and punctuation.
+- A value that shares its line with other text, such as a `.netrc` or `.pgpass` password or a value followed by a comment.
+- A glob over a credential folder, such as `cat ~/.aws/*`, when the output does not show a value the check knows.
+- A brace sequence such as `.{e..e}nv`, an extended glob nested in another, or a single word with more than 256 brace expansions.
+
+For Bash, the Claude Code sandbox's filesystem read-deny list blocks the read itself, so add the files to it.
 
 A file attached with `@` in a prompt is read before any tool runs, so no tool-call hook sees it. Claude Code applies `Read` deny rules to `@` attachments on a best-effort basis, so add rules such as these to `~/.claude/settings.json`:
 
