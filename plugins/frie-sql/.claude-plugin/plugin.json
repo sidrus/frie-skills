@@ -1,0 +1,15 @@
+{
+  "name": "frie-sql",
+  "version": "1.0.0",
+  "description": "Brandon Frie's benchmark-driven SQL tuning loop for SQL Server and PostgreSQL: measure a query against a local database, test up to three plan-backed hypotheses in isolated worktrees, and report the verified results.",
+  "author": {
+    "name": "Brandon Frie"
+  },
+  "repository": "https://github.com/sidrus/frie-skills",
+  "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.330"
+  },
+  "dependencies": ["frie-enterprise"],
+  "skills": ["./skills/tune"]
+}
