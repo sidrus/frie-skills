@@ -15,6 +15,7 @@ Brandon Frie's Claude Code marketplace, `frie`. Each language, domain, or framew
 | `frie-java` | `standards`: how Java expresses the core rules | `standards-gate.ts` does the same for a `.java` file or a Gradle build or settings file | `frie-core` |
 | `frie-neoforge` | `standards`: NeoForge Minecraft mod conventions | `standards-gate.ts` does the same for a Java, JSON, TOML, or Gradle file in a project whose `gradle.properties` sets `neo_version`. It requires `frie-gamedev:standards` and the reference for that version | `frie-java`, `frie-gamedev` |
 | `frie-typescript` | `standards`: how TypeScript and React express the core rules | `standards-gate.ts` does the same for a `.ts`, `.mts`, `.cts`, or `.tsx` file | `frie-core` |
+| `frie-sql` | `tune`: a loop you start with `/frie-sql:tune <target> [goal-percent] [parameter-sets-file]`. It measures a SQL Server or PostgreSQL query against a local database, tests up to three plan-backed hypotheses one at a time in worktrees through its `hypothesis-tester` agent, and reports reads, timings, result-set diffs, tests, and rollback checks. It never commits, and it leaves the database at the baseline | | `frie-enterprise` |
 | `secret-files-guard` | | A tool-call hook that denies a tool call that reaches a secrets file, and withholds output that holds a value from one. It denies the call when the hook fails. | |
 
 The code skills compose by layer, and each states a rule once. Installing a plugin installs its dependencies.

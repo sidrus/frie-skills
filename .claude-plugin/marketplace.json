@@ -60,6 +60,12 @@
       "category": "engineering"
     },
     {
+      "name": "frie-sql",
+      "source": "./plugins/frie-sql",
+      "description": "Brandon Frie's benchmark-driven SQL tuning loop for SQL Server and PostgreSQL: measure a query against a local database, test up to three plan-backed hypotheses in isolated worktrees, and report the verified results.",
+      "category": "engineering"
+    },
+    {
       "name": "secret-files-guard",
       "source": "./plugins/secret-files-guard",
       "description": "Denies tool calls that reach a secrets file (.env, *.local.json, credential stores, private keys) through a path or a glob.",
