@@ -3,7 +3,7 @@ import { describe, expect, test, type Engine } from 'claude-code/testing'
 
 type Call = ToolCallArgs & AgentLoop
 type Outcome = 'allow' | 'deny'
-type Use = { readonly tool: string; readonly input: Readonly<Record<string, unknown>>; readonly agentId?: string; readonly isError?: true }
+type Use = { readonly tool: string; readonly input: Readonly<Record<string, unknown>>; readonly result?: unknown; readonly agentId?: string; readonly isError?: true }
 
 const RAN = 'ran'
 const HELPER = 'helper'
@@ -27,6 +27,10 @@ function arrange(on: On, uses: readonly Use[]) {
 
 function buildSkillUse(skill: string): Use {
   return { tool: 'Skill', input: { skill } }
+}
+
+function buildReadOf(file: { readonly numLines: number; readonly totalLines: number }): Use {
+  return { tool: 'Read', input: { file_path: SKILL_FILE, limit: file.numLines }, result: { type: 'text', file: { ...file, startLine: 1 } } }
 }
 
 async function decide($: Engine, call: Call): Promise<Outcome> {
@@ -65,6 +69,35 @@ describe('engineering gate', () => {
 
   test('denies a code edit when SKILL.md was read with a limit', async ($, on) => {
     arrange(on, [{ tool: 'Read', input: { file_path: SKILL_FILE, limit: 20 } }])
+
+    expect(await decide($, buildEdit(SOURCE))).toBe('deny')
+  })
+
+  test('allows a code edit when a limited read covered all of SKILL.md', async ($, on) => {
+    arrange(on, [buildReadOf({ numLines: 200, totalLines: 200 })])
+
+    expect(await decide($, buildEdit(SOURCE))).toBe('allow')
+  })
+
+  test('denies a code edit when the read of SKILL.md was cut short', async ($, on) => {
+    const { input: _, ...read } = buildReadOf({ numLines: 120, totalLines: 200 })
+    arrange(on, [{ ...read, input: { file_path: SKILL_FILE } }])
+
+    expect(await decide($, buildEdit(SOURCE))).toBe('deny')
+  })
+
+  test('allows a code edit when the user ran the skill as a slash command', async ($, on) => {
+    on('tool.call', () => ({ result: RAN }))
+    on('session.messages', () => ({
+      value: [{ role: 'user', text: '<command-name>/frie-core:engineering-patterns</command-name>', toolUses: [] }],
+    }))
+
+    expect(await decide($, buildEdit(SOURCE))).toBe('allow')
+  })
+
+  test('denies a code edit when the user ran another slash command', async ($, on) => {
+    on('tool.call', () => ({ result: RAN }))
+    on('session.messages', () => ({ value: [{ role: 'user', text: '<command-name>/clear</command-name>', toolUses: [] }] }))
 
     expect(await decide($, buildEdit(SOURCE))).toBe('deny')
   })
@@ -121,6 +154,24 @@ describe('engineering gate', () => {
     arrange(on, [])
 
     expect(await decide($, buildEdit('/tmp/scratch.py'))).toBe('allow')
+  })
+
+  test('allows a code edit when the file is under the Windows temp folder', async ($, on) => {
+    arrange(on, [])
+
+    expect(await decide($, buildEdit('C:\\Users\\u\\AppData\\Local\\Temp\\scratch.py'))).toBe('allow')
+  })
+
+  test('allows a code edit when the file is .NET build output', async ($, on) => {
+    arrange(on, [])
+
+    expect(await decide($, buildEdit('/repo/src/Shop/bin/Debug/net10.0/Generated.cs'))).toBe('allow')
+  })
+
+  test('denies a code edit when the file is source in a bin folder', async ($, on) => {
+    arrange(on, [])
+
+    expect(await decide($, buildEdit('/repo/bin/deploy.ts'))).toBe('deny')
   })
 
   test('allows a code edit on a Windows path when a Windows-path SKILL.md was read', async ($, on) => {

@@ -45,7 +45,7 @@ Tests are classical, not mockist. The unit under test is a behavior, not a class
 
 - No tests for 1:1 mappers, pass-through wrappers, options records, or path literals.
 - Test each implementation behind a feature flag directly, with the flag out of the test. Never test the flag library, and never write a test whose only assertion is that new behavior is absent. Tests that covered the behavior before the flag existed stay unchanged and run with the flag at its default, so the fallback path stays verified.
-- Don't chase a coverage percentage. If the behaviors are correct, assume the implementation is. Name an accepted coverage gap in the report rather than adding an implementation-detail test to close it.
+- Don't chase a coverage percentage. If the behaviors are correct, assume the implementation is. List an accepted coverage gap in the report rather than adding an implementation-detail test to close it.
 
 ## How to assert
 

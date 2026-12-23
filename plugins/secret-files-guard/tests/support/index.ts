@@ -8,10 +8,16 @@ export type World = {
   readonly disk?: ReadonlyMap<string, string>
   readonly output?: string
   readonly isRootUnreadable?: boolean
+  readonly environment?: Readonly<Record<string, string>>
 }
 
 const ROOT = '/repo'
 const HOME = '/home/u'
+const DRIVE = /^.*?[A-Za-z]:(?=[\\/])/
+
+function normalizePath(path: string): string {
+  return path.replace(DRIVE, '').replaceAll('\\', '/')
+}
 
 function listChildren(disk: ReadonlyMap<string, string>, folder: string): FsEntry[] {
   const prefix = `${folder}/`
@@ -30,14 +36,14 @@ export function arrange(on: On, world: World) {
   const links = world.links ?? new Map<string, FsStat>()
   on('tool.call', () => ({ result: world.output ?? 'ran' }))
   on('session.root', () => (world.isRootUnreadable === true ? { deny: 'unreadable' } : { value: ROOT }))
-  mock.env(on, { HOME })
-  on('fs.list', (_, e) => ({ value: listChildren(disk, e.path) }))
+  mock.env(on, world.environment ?? { HOME })
+  on('fs.list', (_, e) => ({ value: listChildren(disk, normalizePath(e.path)) }))
   on('fs.read', (_, e) => {
-    const text = disk.get(e.path)
+    const text = disk.get(normalizePath(e.path))
     return text === undefined ? { deny: 'missing' } : { value: text }
   })
   on('fs.stat', (_, e) => {
-    const stat = links.get(e.path)
+    const stat = links.get(normalizePath(e.path))
     return stat === undefined ? { deny: 'missing' } : { value: stat }
   })
 }

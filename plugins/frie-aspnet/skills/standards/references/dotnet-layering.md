@@ -21,9 +21,7 @@ Projects and folders follow the subsystem model in the `engineering-patterns` ar
 | Domain records | The owning subsystem's folder | Plain names | Working types passed between layers, and the records a contract takes and returns |
 | API types | Beside the endpoints that serve them | `*Request` and `*Response` | HTTP contracts |
 
-Under Dapper every table has a data entity. Under EF Core the domain record is usually the mapped type, and a data entity exists only where model configuration cannot bridge the table's shape. Each data-access file says when.
-
-A type never serves two of these categories.
+A type never serves two of these categories. Every table has a data entity shaped by that table, even when it has the same members as the domain record today, because the table can change shape without the record. The data-access file says what form the entity takes.
 
 ## Which types may appear where
 
@@ -45,7 +43,7 @@ Keep the layer types separate, but co-locate **both directions** of one boundary
 
 | File | Responsibility |
 |---|---|
-| `*EntityMappingExtensions.cs` | Entity to domain and back, wherever a data entity exists |
+| `*EntityMappingExtensions.cs` | Entity to domain and back |
 | `*ApiMappingExtensions.cs` | API to domain and back, meaning request to domain and domain to response |
 
 Only create a mapping file when the feature has a type on the other side of that boundary.

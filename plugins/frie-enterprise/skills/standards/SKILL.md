@@ -15,7 +15,7 @@ Before touching a test, read `references/enterprise-testing.md`.
 |---|---|
 | `dependencies` | Constructor injection from the host's dependency injection container, per Dependencies below. |
 | `state-change` | A modified copy. A record is immutable once built, and a service produces the copy in the language's copy idiom and hands it to data access. |
-| `rejected-shapes` | N+1 queries, unbounded result sets, and per-row round trips, per Performance below. |
+| `rejected-shapes` | The three shapes under Performance below. |
 | `observability` | OpenTelemetry traces, logs, and metrics, per Observability below. |
 | `beyond-unit-tests` | Data access, which integration tests over the real schema verify. |
 | `integration-host` | Testcontainers, per `references/enterprise-testing.md`. |
@@ -30,7 +30,6 @@ Data access is the third layer of a subsystem, beside the entry point and the se
 
 - Each subsystem owns its data access, and a persistence type never leaves that layer.
 - An entry point may read through data access directly when it makes no decision at all, which is the pure passthrough read. One branch, one normalization, or one rule and a service owns it.
-- Data access is not unit tested. It delegates to its data source, so a unit test over it asserts that the mapping library still works.
 
 ## Dependencies
 
@@ -70,35 +69,15 @@ Cardinality is a design constraint. A correlation identifier belongs on a span a
 
 ## Canonical shape
 
-Match this shape rather than re-deriving it from the rules. It is the shape in the `engineering-patterns` architecture reference with each subsystem's data access added.
+The shape in the `engineering-patterns` architecture reference, with these types added. Match it rather than re-deriving it from the rules.
 
 ```
-Orders/                         subsystem
-  OrderLookup                   contract: the operation other subsystems call
-  OrderSummary                  contract: the record OrderLookup returns
-  OrderPlaced                   contract: the event Orders publishes
-  OrdersRegistration            contract: registration, the only code that registers Orders types
-  Order                         internal domain record, used by both features below
+Orders/
   OrderRepository               internal data access over the Orders schema
   OrderEntity                   internal persistence type
   Placement/
-    PlaceOrderEndpoint          entry point: marshals the request and calls the service
     OrderPlacementService       service: decides, then writes through OrderRepository
-  Lookup/
-    OrderLookupService          implements OrderLookup
-Inventory/                      subsystem, depends on the Orders contract only
-  StockLevels                   contract
-  InventoryRegistration         contract: registration
+Inventory/
   Reservation/
-    OrderPlacedHandler          entry point: consumes OrderPlaced
-    ReservationService          service: calls OrderLookup
     StockRepository             internal data access over the Inventory schema
-Host/
-  Startup                       composition root: calls OrdersRegistration and InventoryRegistration
-tests/
-  TestSupport/
-    Orders/
-      FakeOrderLookup           state-based fake of the Orders contract
-  Inventory/
-    ReservationServiceTests     real Reservation internals with FakeOrderLookup
 ```

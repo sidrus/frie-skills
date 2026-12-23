@@ -45,8 +45,8 @@ A component test through roles:
 
 ```tsx
 describe('ShipButton', () => {
-  test('is disabled when the order is already shipped', () => {
-    render(<ShipButton order={buildOrder({ status: 'shipped' })} onShip={() => {}} />)
+  test('is disabled when the order is already shipped', ({ faker }) => {
+    render(<ShipButton order={buildOrder(faker, { status: 'shipped' })} onShip={() => {}} />)
 
     expect(screen.getByRole('button', { name: 'Ship' })).toBeDisabled()
   })

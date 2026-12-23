@@ -32,7 +32,7 @@
     {
       "name": "frie-aspnet",
       "source": "./plugins/frie-aspnet",
-      "description": "Brandon Frie's standards for .NET services and Blazor apps: hosting, layering, data access, and Blazor, layered on his C# and enterprise standards, and a hook that denies a C# or Razor edit outside a game project until its references are read.",
+      "description": "Brandon Frie's standards for .NET services and Blazor apps: hosting, layering, data access, and Blazor, layered on his C# and enterprise standards, and a hook that denies a C# or Razor edit in a service or Blazor app until its references are read.",
       "category": "engineering"
     },
     {
@@ -68,7 +68,7 @@
     {
       "name": "secret-files-guard",
       "source": "./plugins/secret-files-guard",
-      "description": "Denies tool calls that reach a secrets file (.env, *.local.json, credential stores, private keys) through a path or a glob.",
+      "description": "Denies tool calls that reach a secrets file (.env, *.local.json, credential stores, private keys) through a path or a glob, and withholds tool output that holds a value from one.",
       "category": "security"
     }
   ]

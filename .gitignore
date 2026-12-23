@@ -1,4 +1,5 @@
 *.local.*
 **/evals/results/
+**/.claude-plugin/types/
 
 .idea

@@ -22,6 +22,9 @@ const HOME_FOLDERS: readonly (readonly [string, number])[] = [
   ['.config/gcloud', 1],
   ['.config/gh', 1],
   ['.microsoft/usersecrets', 2],
+  ['AppData/Roaming/gcloud', 1],
+  ['AppData/Roaming/GitHub CLI', 1],
+  ['AppData/Roaming/Microsoft/UserSecrets', 2],
 ]
 const MIN_SECRET_LENGTH = 8
 const LETTER = /[A-Za-z]/
@@ -82,7 +85,7 @@ async function listSecretFilesAndSiblings($: Engine, folder: string, depth: numb
 }
 
 async function listHomeSecretFilesAndSiblings($: Engine): Promise<ScannedFile[]> {
-  const home = await $.env.get('HOME')
+  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE'))
   if (home === undefined) {
     return []
   }

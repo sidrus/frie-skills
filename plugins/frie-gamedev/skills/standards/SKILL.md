@@ -17,7 +17,7 @@ Before touching a test, read `references/gamedev-testing.md`.
 |---|---|
 | `dependencies` | The engine constructs engine objects, and a parent hands a child what it needs. A decision takes values from the entry point that calls it, per Entry points and Dependencies below. |
 | `state-change` | In place for simulation state. A value that leaves the simulation is an immutable copy, per State below. |
-| `rejected-shapes` | Unbounded work in a tick path, and a world or scene scan repeated every tick, per Budget below. |
+| `rejected-shapes` | The two shapes under Budget below. |
 | `observability` | Log lines through the engine's logger, per Logging below. |
 | `beyond-unit-tests` | Entry points, which engine-hosted tests verify, and presentation and feel, which playing verifies. |
 | `integration-host` | The engine's own test runner on a headless instance, per `references/gamedev-testing.md`. |

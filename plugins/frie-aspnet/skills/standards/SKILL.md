@@ -14,6 +14,6 @@ description: Framework rules for .NET services and Blazor apps, covering hosting
 | `*.cs` | `references/dotnet-hosting.md`, and `references/dotnet-layering.md` for anything crossing a data-access, service, endpoint, or mapping boundary |
 | .NET data access: a query, a write, a repository, a `DbContext`, an entity, a migration | `references/data-access-efcore.md` when the repo uses EF Core, `references/data-access-dapper.md` for Dapper or hand-written SQL |
 | `*.razor` or a Blazor project's CSS | `references/blazor.md` |
-| a test | the references above, `references/aspnet-testing.md`, and the `frie-enterprise` testing reference |
+| a test | the references above for the code under test, and the `frie-enterprise` testing reference |
 
 Read the reference **before** the first edit, not as a check afterward. `dotnet-hosting.md`, `dotnet-layering.md`, and both data-access files end with canonical shapes. Copy those rather than re-deriving them from the rules.

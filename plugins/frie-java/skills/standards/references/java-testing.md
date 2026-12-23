@@ -6,7 +6,7 @@
 - Run the red with `./gradlew test --tests '<Class>.<method>'`.
 - An expected exception is asserted with `assertThatExceptionOfType(X.class).isThrownBy(...)` and then on its typed fields, never with `withMessage` or `hasMessage`.
 - A class without value equality is compared with `usingRecursiveComparison()` rather than field by field.
-- Endpoint authorization is one `@ParameterizedTest`.
+- A set of cases is one `@ParameterizedTest`.
 - The mocking library is Mockito.
 
 ## Names and structure

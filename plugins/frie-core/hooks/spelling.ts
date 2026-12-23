@@ -3,22 +3,30 @@ import type { On } from 'claude-code'
 export type ToolInput = { readonly tool: string; readonly [field: string]: unknown }
 
 const BRITISH = new RegExp(
-  String.raw`[a-z]*((real|organ|recogn|priorit|initial|serial|normal|optim|author|custom|minim|maxim|summar|final|categor|standard|util|emphas|apolog|synchron|visual|local|material|parameter|sanit|token|character|memor|capital|special|general|central|critic|modern|stabil)is(e[ds]?|ing|ation)|cancell(ed|ing)|(model|label|level|signal|total|travel|fuel)l(ed|ing|er)|fulfil(?!l)|judgement|behaviour|honour|neighbour|labour|rumour|colour|favour|flavour|humour|harbour|armour|endeavour|rigour|vigour|odour|vapour|savour|licence|centre|metre|analys(ed|e(?!s)|ing)|defence|catalogue|grey|programme(?![rd]))[a-z]*`,
-  'gi',
+  String.raw`(real|organ|recogn|priorit|initial|serial|normal|optim|author|custom|minim|maxim|summar|final|categor|standard|util|emphas|apolog|synchron|visual|local|material|parameter|sanit|token|character|memor|capital|special|general|central|critic|modern|stabil)is(e[ds]?|ing|ation)|cancell(ed|ing)|(model|label|level|signal|total|travel|fuel)l(ed|ing|er)|fulfil(?!l)|judgement|behaviour|honour|neighbour|labour|rumour|colour|favour|flavour|humour|harbour|armour|endeavour|rigour|vigour|odour|vapour|savour|licence|centre|metre|analys(ed|e(?!s)|ing)|defence|catalogue|grey(?!hound)|programme(?![rd])`,
+  'i',
 )
+const LIBRARY_NAME =
+  /[Aa]ria-?[Ll]abelled[Bb]y|\b((Mono|StateMachine|Network|Block)Behaviour|updateFromNeighbourShapes|(is|set)Cancelled|Cancelled(Error|KeyException))\b/g
+const NAME = /[A-Za-z]+/g
+const WORD_BOUNDARY = /(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/
 const MAX_WORDS = 12
 
 function selectStrings(values: unknown[]): string[] {
   return values.filter((value): value is string => typeof value === 'string')
 }
 
-function listWords(texts: string[]): string[] {
-  return texts.flatMap(text => text.match(BRITISH) ?? [])
+function isBritish(name: string): boolean {
+  return name.split(WORD_BOUNDARY).some(word => BRITISH.test(word))
+}
+
+function listBritishNames(texts: string[]): string[] {
+  return texts.flatMap(text => text.replace(LIBRARY_NAME, ' ').match(NAME) ?? []).filter(isBritish)
 }
 
 export function findBritishSpellings(call: ToolInput): string[] {
-  const added = listWords(selectStrings([call.content, call.new_string, call.new_source]))
-  const existing = new Set(listWords(selectStrings([call.old_string])).map(word => word.toLowerCase()))
+  const added = listBritishNames(selectStrings([call.content, call.new_string, call.new_source]))
+  const existing = new Set(listBritishNames(selectStrings([call.old_string])).map(word => word.toLowerCase()))
   const found = new Map<string, string>()
   for (const word of added) {
     const key = word.toLowerCase()

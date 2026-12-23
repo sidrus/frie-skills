@@ -10,24 +10,30 @@ EF already provides the repository and the unit of work. `DbSet<T>` is the repos
 - Under Blazor Server, or from any singleton, inject `IDbContextFactory<T>` and create one context per operation with `await using`. A long-lived context accumulates tracked state across unrelated work.
 - Raw SQL stays out of services. When LINQ cannot express a query, the `FromSql` call lives in a query extension, below.
 
-## Domain records are the mapped types
+## Entities are classes
 
-The domain record is what `DbSet<T>` holds. `OnModelCreating` covers differences in column shape with value conversions, owned types, JSON columns, and a `ValueComparer` for converted collections. Expression-tree lambdas in that configuration follow the `== null` and `Array.Empty<T>()` exceptions in the `frie-dotnet` C# reference.
+`DbSet<T>` holds a `sealed class` with the `*Entity` suffix, never a record. EF tracks an entity by reference and doesn't support updating an immutable one.
 
-A separate `*Entity` with `*EntityMappingExtensions.cs` is justified only when model configuration cannot express the difference between the table and the record. Then it follows the entity rules in `data-access-dapper.md` for that one type.
+- Every mapped property has a `get` and a `set`, including the key, because EF writes the generated value to it. A non-nullable property that the caller must supply is `required`.
+- An entity never overrides `Equals`.
+- A collection navigation is never null and starts as `[]`.
+- A reference navigation is nullable, because it is null until a query loads it. The foreign key property's own nullability makes the relationship required or optional, so a required one never needs `null!`.
+- A value with no identity of its own, such as an address, is a complex type rather than an owned entity. That type is an immutable record.
+
+`OnModelCreating` maps column shapes with value conversions, complex types, and JSON columns, and gives a converted collection a `ValueComparer`. Expression-tree lambdas in that configuration follow the `== null` and `Array.Empty<T>()` exceptions in the `frie-dotnet` C# reference.
 
 ## Queries
 
-- Reads are `AsNoTracking`. Records compare by value, so tracking stays short-lived and deliberate.
-- A read that needs part of a record projects with `Select` rather than materializing the whole row.
+- A read ends by projecting to a domain record. `ToDomain()` extends `IQueryable<T>` of the entity, so the mapping runs as SQL, and EF tracks nothing because the result doesn't contain an entity.
+- A read that needs part of a record projects to a smaller record.
 - Every list read is bounded, per the rejected shapes in `frie-enterprise:standards`.
 - A filter or ordering used by more than one query is a static extension over `IQueryable<T>` in a `*QueryExtensions.cs` beside the context, using an `extension(IQueryable<T>)` block. That keeps query logic DRY and pure, with nothing to inject.
 
 ## Writes
 
-- Inserts are `Add` then `SaveChangesAsync`.
+- Inserts are `Add` of the mapped entity, then `SaveChangesAsync`.
 - Set-based updates and deletes are `ExecuteUpdateAsync` and `ExecuteDeleteAsync`, which run in the database without loading rows.
-- A tracked load, modify, and save is the deliberate exception, used when the change depends on the loaded state.
+- A tracked load, modify, and save is the deliberate exception, used when the change depends on the loaded state. It is the only query that returns an entity.
 
 ## Constraint violations
 
@@ -40,7 +46,7 @@ Integrity lives in the database, so a write can come back as a constraint violat
 
 ## Testing
 
-Integration tests run against the real provider through Testcontainers. The EF in-memory provider and SQLite stand-ins are not substitutes, because they skip the constraints and SQL translation that determine the behavior.
+The EF in-memory provider and SQLite never stand in for the real provider, because they skip the constraints and SQL translation that determine the behavior.
 
 ## Canonical shapes
 
@@ -52,13 +58,15 @@ internal sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) :
     public const string Schema = "sales";
     public const string OrderNumberIndex = "ix_orders_store_id_number";
 
-    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderEntity> Orders => Set<OrderEntity>();
+
+    public DbSet<OrderLineEntity> OrderLines => Set<OrderLineEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
 
-        modelBuilder.Entity<Order>(order =>
+        modelBuilder.Entity<OrderEntity>(order =>
         {
             order.HasKey(entity => entity.Id);
             order
@@ -70,20 +78,81 @@ internal sealed class SalesDbContext(DbContextOptions<SalesDbContext> options) :
 }
 ```
 
+An entity with a collection navigation, and the child whose non-nullable `OrderId` makes the relationship required:
+
+```csharp
+internal sealed class OrderEntity
+{
+    public long Id { get; set; }
+
+    public required Guid StoreId { get; set; }
+
+    public required string Number { get; set; }
+
+    public OrderStatus Status { get; set; }
+
+    public List<OrderLineEntity> Lines { get; set; } = [];
+}
+
+internal sealed class OrderLineEntity
+{
+    public long Id { get; set; }
+
+    public long OrderId { get; set; }
+
+    public OrderEntity? Order { get; set; }
+
+    public required string Sku { get; set; }
+
+    public required int Quantity { get; set; }
+}
+```
+
+Both directions of the mapping, with the read direction over the query:
+
+```csharp
+internal static class OrderEntityMappingExtensions
+{
+    extension(IQueryable<OrderEntity> orders)
+    {
+        public IQueryable<Order> ToDomain() => orders.Select(order => new Order(
+            order.Id,
+            order.StoreId,
+            order.Number,
+            order.Lines.Select(line => new OrderLine(line.Sku, line.Quantity)).ToList())
+        {
+            Status = order.Status,
+        });
+    }
+
+    extension(Order order)
+    {
+        public OrderEntity ToEntity() => new()
+        {
+            Id = order.Id,
+            StoreId = order.StoreId,
+            Number = order.Number,
+            Status = order.Status,
+            Lines = [.. order.Lines.Select(line => new OrderLineEntity { Sku = line.Sku, Quantity = line.Quantity })],
+        };
+    }
+}
+```
+
 A shared filter as a query extension:
 
 ```csharp
 internal static class OrderQueryExtensions
 {
-    extension(IQueryable<Order> orders)
+    extension(IQueryable<OrderEntity> orders)
     {
-        public IQueryable<Order> Open() =>
+        public IQueryable<OrderEntity> FilterToOpen() =>
             orders.Where(order => order.Status == OrderStatus.Placed || order.Status == OrderStatus.Packing);
     }
 }
 ```
 
-A service reading untracked and bounded, and writing with the constraint classified at the call site:
+A service with a bounded read that projects, and a write that classifies the constraint at the call site:
 
 ```csharp
 internal sealed class OrderService(IDbContextFactory<SalesDbContext> contexts)
@@ -95,11 +164,11 @@ internal sealed class OrderService(IDbContextFactory<SalesDbContext> contexts)
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
 
         return await context.Orders
-            .AsNoTracking()
             .Where(order => order.StoreId == storeId)
-            .Open()
+            .FilterToOpen()
             .OrderBy(order => order.Number)
             .Take(MaxOrders)
+            .ToDomain()
             .ToListAsync(cancellationToken);
     }
 
@@ -107,7 +176,8 @@ internal sealed class OrderService(IDbContextFactory<SalesDbContext> contexts)
     {
         await using var context = await contexts.CreateDbContextAsync(cancellationToken);
 
-        context.Orders.Add(order);
+        var entity = order.ToEntity();
+        context.Orders.Add(entity);
 
         try
         {
@@ -122,7 +192,7 @@ internal sealed class OrderService(IDbContextFactory<SalesDbContext> contexts)
             return new Result<Order>.Failure(new OrderNumberTaken(order.Number));
         }
 
-        return new Result<Order>.Success(order);
+        return new Result<Order>.Success(order with { Id = entity.Id });
     }
 }
 ```

@@ -117,6 +117,12 @@ describe('standards gate', () => {
     expect(await decide($, buildEdit('/repo/src/Order.cs'))).toBe('allow')
   })
 
+  test('denies a Python edit when the script is in a bin folder', async ($, on) => {
+    arrange(on, [])
+
+    expect(await decide($, buildEdit('/repo/bin/deploy.py'))).toBe('deny')
+  })
+
   test('allows a Python edit when the file is under .venv', async ($, on) => {
     arrange(on, [])
 

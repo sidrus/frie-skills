@@ -10,7 +10,7 @@ Brandon Frie's Claude Code marketplace, `frie`. Each language, domain, or framew
 | `frie-enterprise` | `standards`: the domain practices for services and business applications, covering layering, data access, performance, observability, and integration testing | | `frie-core` |
 | `frie-gamedev` | `standards`: the domain practices for games and mods, covering simulation ticks, determinism, engine entry points, authority, and engine-hosted testing | `standards-gate.ts` denies an Edit or Write to a `.cs` or `.gd` file under a folder that holds a `project.godot` until the same agent has invoked the skill | `frie-core` |
 | `frie-dotnet` | `standards`: how C# and .NET express the core rules | `standards-gate.ts` denies an Edit or Write to a `.cs` or `.razor` file until the same agent has read the matching references in full since its last compaction or `/clear` | `frie-core` |
-| `frie-aspnet` | `standards`: hosting, layering, EF Core and Dapper data access, and Blazor for .NET services and apps | `standards-gate.ts` denies an Edit or Write to a `.cs`, `.razor`, or `.razor.css` file until the same agent has invoked `frie-enterprise:standards` and read the matching references. It allows every edit under a folder that holds a `project.godot`, and every edit to an Unreal `.Build.cs` or `.Target.cs` file | `frie-dotnet`, `frie-enterprise` |
+| `frie-aspnet` | `standards`: hosting, layering, EF Core and Dapper data access, and Blazor for .NET services and apps | `standards-gate.ts` denies an Edit or Write to a `.cs`, `.razor`, or `.razor.css` file until the same agent has invoked `frie-enterprise:standards` and read the matching references. It gates a `.cs` file only when its project, or another project in its solution, uses a web, worker, or Blazor SDK, ASP.NET Core, or the generic host. It allows every edit under a folder that holds a `project.godot` | `frie-dotnet`, `frie-enterprise` |
 | `frie-python` | `standards`: how Python expresses the core rules | `standards-gate.ts` does the same for a `.py` file | `frie-core` |
 | `frie-java` | `standards`: how Java expresses the core rules | `standards-gate.ts` does the same for a `.java` file or a Gradle build or settings file | `frie-core` |
 | `frie-neoforge` | `standards`: NeoForge Minecraft mod conventions | `standards-gate.ts` does the same for a Java, JSON, TOML, or Gradle file in a project whose `gradle.properties` sets `neo_version`. It requires `frie-gamedev:standards` and the reference for that version | `frie-java`, `frie-gamedev` |
@@ -29,11 +29,13 @@ The code skills compose by layer, and each states a rule once. Installing a plug
 
 A layer adds rules and never negates one from a layer under it. Where practice differs by domain, `frie-core` states the intent, ends the rule with a marker such as **(domain: state-change)**, and leaves the mechanism to the domain skill. Each domain skill answers every marker in its `Domain decisions` table, in a row that starts with the marker's key. A rule that a layer would have to negate gets narrowed in the file that states it.
 
-`node .github/scripts/check-domain-decisions.mjs` fails when a domain skill's table is missing a key, repeats one, or has a key that `frie-core` does not mark. CI runs it.
+`node .github/scripts/check-domain-decisions.mjs` fails when a domain skill's table is missing a key, repeats one, or has a key that `frie-core` does not mark.
 
-A new language, domain, or framework is a new plugin whose `standards` skill invokes the layer under it and lists that layer's plugin in `dependencies`. `frie-core` and each domain plugin also have a `SOURCES.md` that no skill loads, which records the published source of each practice and lists the rules that are Brandon's own preference.
+A new language, domain, or framework is a new plugin whose `standards` skill invokes the layer under it and lists that layer's plugin in `dependencies`. Every plugin with standards has a `SOURCES.md` that no skill loads, which records the published source of each practice and lists the rules that are Brandon's own preference.
 
-The hooks are hooks modules, which require Claude Code 2.1.330 or later. Anthropic documents the module API as early access, so it can change between releases.
+The hooks are hooks modules, which require Claude Code 2.1.330 or later. Anthropic documents the module API as early access, so it can change between releases, and CI tests both 2.1.330 and the latest release.
+
+An installed plugin can't import a file from another plugin, so every plugin with a gate has its own copy of `hooks/gate.ts`. Change the copy in `frie-core`, copy it over the others, and CI fails if one differs. Every gate allows an edit under `/tmp`, a scratchpad, the Windows temp folder, or an installed dependency folder, and allows the edit when it can't read the transcript.
 
 ### secret-files-guard
 
@@ -43,7 +45,7 @@ The guard checks every tool call twice. Before the call runs, it denies one whos
 |---|---|
 | Environment | `.env`, `.env.*` except the templates `.env.example`, `.env.sample`, `.env.template`, `.env.dist`, `.env.defaults`, and `.env.ctmpl`, `*.env`, `.envrc`, `/proc/*/environ` |
 | Local settings | `*.local.json` |
-| Tool credentials | `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.git-credentials`, `.pgpass`, `.my.cnf`, `.vault-token`, `.claude/.credentials.json`, `gh/hosts.yml` |
+| Tool credentials | `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.git-credentials`, `.pgpass`, `.my.cnf`, `.vault-token`, `.claude/.credentials.json`, the GitHub CLI `hosts.yml` |
 | Cloud and containers | `.aws/credentials`, `.kube/config`, `.docker/config.json`, `terraform.tfstate`, the gcloud and Azure CLI token files |
 | .NET | UserSecrets folders, and `dotnet user-secrets list`, which prints them |
 | Named secrets | `.json`, `.yaml`, `.yml`, `.toml`, `.properties`, and `.ini` files with `secret` in the name |
@@ -55,12 +57,13 @@ How the input check decides:
 - It strips quoting and expands brace groups and extended globs before matching, so `.e''nv`, `.{e,}nv`, and `.@(env)` are denied.
 - It denies a glob that can match a secrets file, including one that starts with a wildcard, such as `?env` for `find -name`, and any glob after `shopt -s dotglob` or `GLOBIGNORE=`.
 - It checks `.key` only in file paths, because in Bash text it matches code such as `row.key`.
-- It allows a file test such as `[ -f .env ]`, and ignores the quoted message of `git commit`, `tag`, `merge`, `stash`, or `notes`.
+- It ignores the parts of a Bash command that hold text rather than a file to open. Those are a file test such as `[ -f .env ]`, the search pattern of `grep` or `rg`, an exclusion that `grep`, `rg`, `tar`, `rsync`, `du`, or Git reads, such as `--exclude='.env*'` or `-g '!.env'`, a Git or GitHub CLI message, and a heredoc that `cat` or `tee` writes to a file. It checks that heredoc when the same call also runs a command that could execute or read the file, meaning anything outside a short list such as `mkdir`, `ls`, `cp`, and `git`.
+- It ignores a wildcard inside a quoted argument of a text tool such as `grep`, `sed`, `jq`, or `python -c`, and inside a heredoc of code or text for a program other than a shell, such as `python` or a `.py` file, because the shell doesn't expand it. It still checks every wildcard when the command starts another shell, such as `bash -c`, `eval`, or `ssh`, and every wildcard in a heredoc when the command runs a file by its path.
 - It follows a symlink in a file path field and denies the call when the target is a secrets file or can't be resolved.
 
 How the output check decides:
 
-- It finds the secrets files in the session's project root and up to three folders below it, skipping `.git`, `node_modules`, `bin`, `obj`, `dist`, `build`, `target`, `.venv`, and `venv`. It also finds them in the home folder and its `.ssh`, `.aws`, `.kube`, `.docker`, `.claude`, `.azure`, `.config/gcloud`, `.config/gh`, and `.microsoft/usersecrets` folders.
+- It finds the secrets files in the session's project root and up to three folders below it, skipping `.git`, `node_modules`, `bin`, `obj`, `dist`, `build`, `target`, `.venv`, and `venv`. It also finds them in the home folder and its `.ssh`, `.aws`, `.kube`, `.docker`, `.claude`, `.azure`, `.config/gcloud`, `.config/gh`, and `.microsoft/usersecrets` folders, and on Windows the matching folders under `AppData/Roaming`.
 - From a JSON file it takes every string value. From any other file it takes the value of every `key=value` or `key: value` line and every other line whole. It also takes each `;`-separated part of a connection string.
 - It matches only values of 8 or more characters that hold a letter and a digit, so a word such as `Development` or `docker-desktop` never blocks output.
 - It skips a URL that is only a scheme, host, and port, such as `http://localhost:3000`, and a host with a port, such as `localhost,1433`.
@@ -69,12 +72,13 @@ How the output check decides:
 
 These still get past it:
 
-- Output that encodes the value, such as `base64` or `rev`, from a command that builds the file name at run time.
+- Output that encodes the value, such as `base64` or `rev`, from a command that builds the file name at run time or runs a script that an earlier call wrote.
 - A secrets file more than three folders below the project root, under a skipped folder, or outside the project and home folders.
 - A hard link to a secrets file.
 - A secret with no digit, such as a passphrase of words and punctuation.
 - A value that shares its line with other text, such as a `.netrc` or `.pgpass` password or a value followed by a comment.
 - A glob over a credential folder, such as `cat ~/.aws/*`, when the output does not show a value the check knows.
+- A glob that an interpreter expands itself or passes to a shell, such as `glob.glob('.e*')` in Python, when the output doesn't show a value the check knows.
 - A brace sequence such as `.{e..e}nv`, an extended glob nested in another, or a single word with more than 256 brace expansions.
 
 For Bash, the Claude Code sandbox's filesystem read-deny list blocks the read itself, so add the files to it.
@@ -104,16 +108,11 @@ Install the plugin for each language or framework the machine works in. A framew
 ## Test
 
 ```
-claude plugin test plugins/frie-core
-claude plugin test plugins/frie-gamedev
-claude plugin test plugins/frie-dotnet
-claude plugin test plugins/frie-aspnet
-claude plugin test plugins/frie-python
-claude plugin test plugins/frie-java
-claude plugin test plugins/frie-neoforge
-claude plugin test plugins/frie-typescript
-claude plugin test plugins/secret-files-guard
+node .github/scripts/check-domain-decisions.mjs
+node .github/scripts/check-plugins.mjs
 ```
+
+The second script validates every plugin and runs the tests of each one that has a `tests` folder. It also checks that the `gate.ts` copies match and that each plugin has the same description in `plugin.json` and `marketplace.json`. Run one plugin's tests with `claude plugin test plugins/<plugin>`.
 
 ## Evals
 
@@ -139,6 +138,6 @@ Put it in `plugins/<plugin>/skills/<name>/SKILL.md` and add `./skills/<name>` to
 
 ## Add a plugin
 
-Create `plugins/<plugin>/.claude-plugin/plugin.json`, add the plugin to `.claude-plugin/marketplace.json`, and add its validate step, and its test step when it has hooks, to `.github/workflows/tests.yml`.
+Create `plugins/<plugin>/.claude-plugin/plugin.json` and add the plugin to `.claude-plugin/marketplace.json` with the same description. CI finds the plugin and its tests by folder.
 
 A new domain plugin answers every domain marker in `plugins/frie-core/skills/engineering-patterns`, in a `Domain decisions` table in its `standards` skill. Add the plugin's folder name to `DOMAIN_PLUGINS` in `.github/scripts/check-domain-decisions.mjs`, and the script lists the keys it is missing.

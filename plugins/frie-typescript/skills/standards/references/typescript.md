@@ -20,7 +20,7 @@ Biome owns layout and lint **(tooling)**, configured in `biome.json`. Run `npx b
 
 - A data shape is a `type` with `readonly` properties, and its collections are `readonly T[]` with `[]` as the empty literal. A state change builds a new object with spread syntax.
 - An `interface` declares a contract that a class or a fake implements.
-- A closed set of cases is a discriminated union on a `kind` field, including a `Result`. Dispatch over it is a `switch` on `kind` whose `default` assigns the value to `never`, so a new case fails compilation at every switch that misses it.
+- A closed set of cases is a discriminated union on a `kind` field, including a `Result`. Dispatch over it is a `switch` on `kind` whose `default` assigns the value to `never`, so a new case fails compilation at every switch that misses it. That arm is how TypeScript meets the core rule against a default arm.
 - A fixed set of values is a union of string literals, or an `as const` object when the code iterates the values. Never `enum`.
 - Never `any`. A value from outside the process, such as a request body, parsed JSON, or an environment variable, arrives as `unknown` and is parsed through a Zod schema at the entry point, unless the repo already uses another schema library.
 - Never `as` to change a type, apart from `as const`. Narrow with a type guard, `in`, `instanceof`, or a schema parse, and check a literal's shape with `satisfies`.
@@ -49,7 +49,7 @@ TSDoc goes on what a contract's `index.ts` exports, and nothing else gets it.
 
 ## Logging and observability
 
-Production code never calls `console`, which is Biome's `noConsole` **(tooling)**, except in a CLI's output. A Node service logs through pino and starts with `--import @opentelemetry/auto-instrumentations-node/register`, which instruments HTTP, the database client, and pino, and puts `trace_id` and `span_id` on every log line. A manual span for a domain operation goes through `trace.getTracer(...).startActiveSpan` from `@opentelemetry/api`.
+Production code never calls `console`, which is Biome's `noConsole` **(tooling)** where `biome.json` turns it on, except in a CLI's output. A Node service logs through pino and starts with `--experimental-loader=@opentelemetry/instrumentation/hook.mjs --import @opentelemetry/auto-instrumentations-node/register`. ES modules need the loader hook, and the register module instruments HTTP, the database client, and pino, and puts `trace_id` and `span_id` on every log line. A manual span for a domain operation goes through `trace.getTracer(...).startActiveSpan` from `@opentelemetry/api`.
 
 ## Suppressions
 

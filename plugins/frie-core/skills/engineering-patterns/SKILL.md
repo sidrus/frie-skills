@@ -94,7 +94,7 @@ Each rule states an intent, and each language expresses it in its own idiom. A r
 
 - In languages with braces, every control-flow body gets them, including single-line bodies.
 - Handle each precondition and special case with an early return or throw at the top of the function. Never nest the main path inside a conditional.
-- A dispatch over a closed set of cases handles every case by name. Where the language can fail compilation on a missed case, write no default arm. Elsewhere the default arm throws. A default arm never returns a value for a case it does not name.
+- A dispatch over a closed set of cases handles every case by name. Where the language can fail compilation on a missed case, write no default arm. Elsewhere the default arm throws. A default arm never returns a value for an unhandled case.
 - Keep a dispatch as one readable switch while every arm is trivial, as Constructs below defines it. Handle a narrow edge case with an early guard rather than restructuring the switch around it.
 
 ## Errors

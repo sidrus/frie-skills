@@ -151,4 +151,24 @@ describe('fingerprint', () => {
 
     expect(await decide($, buildBash('python3 dump.py'))).toBe('deny')
   })
+
+  test('denies the call when its output holds a home credential and only USERPROFILE is set', async ($, on) => {
+    arrange(on, {
+      disk: new Map([['/Users/u/.aws/credentials', '[default]\naws_secret_access_key = wJalrXUtnFEMI/K7MDENG\n']]),
+      environment: { USERPROFILE: 'C:\\Users\\u' },
+      output: 'wJalrXUtnFEMI/K7MDENG',
+    })
+
+    expect(await decide($, buildBash('python3 dump.py'))).toBe('deny')
+  })
+
+  test('denies the call when its output holds a value from a Windows UserSecrets folder', async ($, on) => {
+    arrange(on, {
+      disk: new Map([['/Users/u/AppData/Roaming/Microsoft/UserSecrets/app-1/secrets.json', '{"Smtp:Password":"p4ss-W0rd-smtp"}']]),
+      environment: { USERPROFILE: 'C:\\Users\\u' },
+      output: 'p4ss-W0rd-smtp',
+    })
+
+    expect(await decide($, buildBash('python3 dump.py'))).toBe('deny')
+  })
 })

@@ -1,6 +1,6 @@
 # NeoForge
 
-Registries, events, networking, data generation, GameTests, and serialization APIs change between versions, so the version reference gives each API this file names only by concept. Vanilla Minecraft has no published API documentation, so its behavior comes from the decompiled sources that ModDevGradle attaches to the workspace, with Parchment parameter names where the repo configures Parchment.
+Registries, events, networking, data generation, GameTests, and serialization APIs change between versions, so this file describes those APIs by concept and the version reference gives their names. Vanilla Minecraft has no published API documentation, so its behavior comes from the decompiled sources that ModDevGradle attaches to the workspace, with Parchment parameter names where the repo configures Parchment.
 
 ## Entry points and decisions
 
@@ -29,7 +29,7 @@ Packages are named for features (`portal`, `dimension`), never for kinds of game
 
 ## Events
 
-The mod bus carries lifecycle and registration events, and the game bus carries gameplay events. Many mod bus events fire in parallel across mods, so work on shared game state goes through `enqueueWork`.
+The mod bus delivers lifecycle and registration events, and the game bus delivers gameplay events. Many mod bus events fire in parallel across mods, so work on shared game state goes through `enqueueWork`.
 
 Prefer, in order, an event, a NeoForge extension hook or interface, an access transformer, and a mixin. A mixin is the last resort, uses the narrowest injection that works, and never uses `@Overwrite`.
 
