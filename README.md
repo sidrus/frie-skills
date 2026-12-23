@@ -57,8 +57,9 @@ How the input check decides:
 - It strips quoting and expands brace groups and extended globs before matching, so `.e''nv`, `.{e,}nv`, and `.@(env)` are denied.
 - It denies a glob that can match a secrets file, including one that starts with a wildcard, such as `?env` for `find -name`, and any glob after `shopt -s dotglob` or `GLOBIGNORE=`.
 - It checks `.key` only in file paths, because in Bash text it matches code such as `row.key`.
-- It ignores the parts of a Bash command that hold text rather than a file to open. Those are a file test such as `[ -f .env ]`, the search pattern of `grep` or `rg`, an exclusion that `grep`, `rg`, `tar`, `rsync`, `du`, or Git reads, such as `--exclude='.env*'` or `-g '!.env'`, a Git or GitHub CLI message, and a heredoc that `cat` or `tee` writes to a file. It checks that heredoc when the same call also runs a command that could execute or read the file, meaning anything outside a short list such as `mkdir`, `ls`, `cp`, and `git`.
-- It ignores a wildcard inside a quoted argument of a text tool such as `grep`, `sed`, `jq`, or `python -c`, and inside a heredoc of code or text for a program other than a shell, such as `python` or a `.py` file, because the shell doesn't expand it. It still checks every wildcard when the command starts another shell, such as `bash -c`, `eval`, or `ssh`, and every wildcard in a heredoc when the command runs a file by its path.
+- It parses a Bash command into programs and arguments, and ignores an argument that is text rather than a file to open. Those are a file test such as `[ -f .env ]`, the search pattern of `grep` or `rg`, an exclusion that `grep`, `rg`, `tar`, `rsync`, `du`, or Git reads, such as `--exclude='.env*'` or `-g '!.env'`, and a Git or GitHub CLI message. It checks every argument of a program when it finds an option it doesn't know, and the whole command when it can't parse it.
+- It ignores a heredoc that `cat` or `tee` writes only when every other program in the call is on a short list that can't run the file, such as `mkdir`, `ls`, and `git add`.
+- It ignores a wildcard that the shell doesn't expand, which is one inside a quoted argument of a text tool such as `grep`, `sed`, `jq`, or `python -c`, or inside a heredoc that Python or Node reads or that goes to a file such as a `.py` or `.md`. It still checks a wildcard inside a call that expands one or runs a command, such as `glob.glob('.e*')`, and every wildcard when the command starts another shell, such as `bash -c`, `eval`, or `ssh`.
 - It follows a symlink in a file path field and denies the call when the target is a secrets file or can't be resolved.
 
 How the output check decides:
@@ -78,7 +79,7 @@ These still get past it:
 - A secret with no digit, such as a passphrase of words and punctuation.
 - A value that shares its line with other text, such as a `.netrc` or `.pgpass` password or a value followed by a comment.
 - A glob over a credential folder, such as `cat ~/.aws/*`, when the output does not show a value the check knows.
-- A glob that an interpreter expands itself or passes to a shell, such as `glob.glob('.e*')` in Python, when the output doesn't show a value the check knows.
+- A glob that an interpreter keeps in a variable before it expands it, or that Ruby writes as `Dir['.e*']`, when the output doesn't show a value the check knows.
 - A brace sequence such as `.{e..e}nv`, an extended glob nested in another, or a single word with more than 256 brace expansions.
 
 For Bash, the Claude Code sandbox's filesystem read-deny list blocks the read itself, so add the files to it.

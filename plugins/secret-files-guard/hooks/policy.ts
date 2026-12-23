@@ -1,4 +1,4 @@
-import { maskInertWildcards, removeInertText } from './shell'
+import { listGlobText, removeInertText } from './shell'
 
 export type ToolInput = { readonly tool: string; readonly [field: string]: unknown }
 
@@ -116,7 +116,7 @@ function listCommands(call: ToolInput): string[] {
 
 function listGlobbedCommands(call: ToolInput): string[] {
   const commands = listCommands(call)
-  return call.tool === 'PowerShell' ? commands : commands.map(maskInertWildcards)
+  return call.tool === 'PowerShell' ? commands : commands.flatMap(listGlobText)
 }
 
 function rewriteExtglobChoice(operator: string, choices: string): string {
