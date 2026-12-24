@@ -34,7 +34,7 @@ Do these in order, and stop at the first one that fails.
 ## 2. Baseline
 
 1. **Derive the parameter sets,** unless a file was given. For each parameter, read the statistics of the column it filters, as the engine reference describes, and pick three values: a typical one, the most skewed one, and one that matches no rows.
-2. **Measure.** For each parameter set, clear the target's cached plan, run once unrecorded, then run five recorded times, per the engine reference. Record logical reads and elapsed time for each run.
+2. **Measure.** Prepare the tables when the engine reference describes it. For each parameter set, clear the target's cached plan, run once unrecorded, then run five recorded times, per the engine reference. Record logical reads and elapsed time for each run.
 3. **Compute the spread.** For each parameter set, the median elapsed time and the spread, which is the maximum minus the minimum of the five recorded runs. This baseline is for the summary and for forming hypotheses. Each tester measures its own baseline right before its candidate and judges the noise floor against that, because timings drift over the minutes between testers.
 4. **Capture the plan** of one recorded run per parameter set, and record the three operators with the highest cost.
 5. **Capture the results.** For each parameter set, write the result to a file in the scratchpad, per the engine reference's result-diff section.

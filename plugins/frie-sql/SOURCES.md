@@ -4,7 +4,7 @@ No skill loads this file. It records where each fact in `frie-sql` comes from, s
 
 ## Checked against the page
 
-Each of these was read on 2026-12-17 and supports the rule beside it.
+Each of these was read on 2026-12-17, or on 2026-12-24 where the row says so, and supports the rule beside it.
 
 ### SQL Server
 
@@ -31,7 +31,7 @@ Each of these was read on 2026-12-17 and supports the rule beside it.
 | Rule | Source |
 |---|---|
 | `EXPLAIN` with `BUFFERS` reports hit and read blocks including child nodes, `ANALYZE` executes the statement, and `TIMING OFF` still measures the whole statement | https://www.postgresql.org/docs/current/sql-explain.html |
-| `actual time` and `rows` are per loop, and estimated against actual rows is the first thing to check | https://www.postgresql.org/docs/current/using-explain.html |
+| `actual time` and `rows` are per loop so that they compare with the estimates, a node's time includes its child nodes, time summed over parallel workers isn't elapsed time, and `AFTER` trigger time is shown separately (2026-12-24) | https://www.postgresql.org/docs/current/using-explain.html |
 | Buffer counts exclude the operating system's page cache | https://www.postgresql.org/docs/current/monitoring-stats.html |
 | Custom plans for five executions, then possibly a generic plan, including PL/pgSQL statements | https://www.postgresql.org/docs/current/sql-prepare.html and https://www.postgresql.org/docs/current/runtime-config-query.html |
 | A prepared statement lasts until its session ends, and PL/pgSQL prepares statements per session | https://www.postgresql.org/docs/current/sql-deallocate.html and https://www.postgresql.org/docs/current/plpgsql-implementation.html |
@@ -39,6 +39,10 @@ Each of these was read on 2026-12-17 and supports the rule beside it.
 | A foreign key doesn't index the referencing columns | https://www.postgresql.org/docs/current/ddl-constraints.html |
 | `INCLUDE` and index-only scans | https://www.postgresql.org/docs/current/indexes-index-only-scans.html |
 | An index serves a clause only on the column or expression it was built on | https://www.postgresql.org/docs/current/indexes-intro.html and https://www.postgresql.org/docs/current/indexes-expressional.html |
+| An index-only scan visits the heap when the page's visibility bit isn't set (2026-12-24) | https://www.postgresql.org/docs/current/indexes-index-only-scans.html |
+| A new expression index needs `ANALYZE` before it has statistics (2026-12-24) | https://www.postgresql.org/docs/current/sql-createindex.html |
+| `text_pattern_ops` and `varchar_pattern_ops` serve `LIKE` outside the `C` locale (2026-12-24) | https://www.postgresql.org/docs/current/indexes-opclass.html |
+| `EXPLAIN` leaves out-of-line values unread unless `SERIALIZE` is set (2026-12-24) | https://www.postgresql.org/docs/current/sql-explain.html |
 | Partial indexes | https://www.postgresql.org/docs/current/indexes-partial.html |
 | `CONCURRENTLY` can't run in a transaction block | https://www.postgresql.org/docs/current/sql-createindex.html and https://www.postgresql.org/docs/current/sql-dropindex.html |
 | `EXCEPT` removes duplicates | https://www.postgresql.org/docs/current/sql-select.html |
@@ -60,13 +64,29 @@ Each of these was read on 2026-12-17 and supports the rule beside it.
 | `ActualRows` on `RunTimeCountersPerThread` | Shown only in a sample at https://learn.microsoft.com/azure/azure-sql/database/hyperscale-performance-diagnostics. The full definition is in the showplan XSD that ships with SQL Server. |
 | The last `SQL Server Execution Times` block covers the whole `EXEC` of a procedure | Not stated on the `SET STATISTICS TIME` page. Observed on SQL Server 2022 on 2026-12-17, where a procedure with one statement printed a block for that statement and a later, larger block for the `EXEC`. The recipe reproduced the tuning run's baseline of 3,774 reads and 36 ms. |
 | Spill warnings on `Sort` and `Hash Match` | Learn documents the warning icon and the Sort Warnings event, not the showplan element name. |
-| `CREATE STATISTICS` for correlated columns | https://www.postgresql.org/docs/current/sql-createstatistics.html defines multivariate statistics, and only its examples mention correlated conditions. |
-| Shared hit plus read as PostgreSQL's reads metric | The docs define a hit as a read that was avoided, and don't state that the total is stable across cache states. |
+| `CREATE STATISTICS` for correlated columns | https://www.postgresql.org/docs/current/sql-createstatistics.html defines multivariate statistics, only its examples mention correlated conditions, and it runs `ANALYZE` in the examples without stating that it is required. The PostgreSQL run below covers both the `ANALYZE` and the choice of kind. |
+| Shared hit plus read as PostgreSQL's reads metric | The docs define a hit as a read that was avoided, and don't state that the total is stable across cache states. In the PostgreSQL run below, it was 27,426 cold and warm. |
+
+## Observed on PostgreSQL
+
+Measured on PostgreSQL 16.16 on 2026-12-24, with 1.5 million orders, 4 million order lines, default settings, and autovacuum off. The run followed the PostgreSQL reference by hand, without the tester agents or a migration tool. No other version was tested.
+
+| Rule | Observation |
+|---|---|
+| The `Buffers` line leaves out a cascade's reads, and the statistics views include them | A cascading delete without an index on the foreign key took 569 to 863 ms and reported 16 reads. The views showed 76,463. With the index they showed 48. |
+| The statistics views agree with `EXPLAIN` on a query without triggers or out-of-line values | Both reported 27,426 reads. |
+| Out-of-line values | A query that returned 2,000 of them reported 13 reads in `EXPLAIN` and 9,346 in the views. |
+| `VACUUM` before measuring an `INCLUDE` index | After an update of 5% of the rows, the index-only scan took 29,430 reads, and 1,210 after `VACUUM`. |
+| `VACUUM` between rolled-back writes | Six runs of one update rose from 552,182 to 695,683 reads. With `VACUUM` after each run they stayed at 552,179. |
+| Custom and reused series | One function had a median of 224 ms on custom plans and 328 ms from its sixth call. |
+| `dependencies` before the other statistics kinds | For 200 actual rows, the estimate was 5 with the default kinds, `mcv`, or `ndistinct`, and 234 with `dependencies` alone. The default kinds gave 242 with a statistics target of 500, so the cause is likely an `mcv` list that lacked the value. |
+| Tied rows change order | `ORDER BY created_at LIMIT 5` returned the same rows in another order after an index was dropped. |
+| Catalog candidates for repeated subqueries, deep offsets, and pattern prefixes | Reads fell from 180,015 to 27,115, from 2,736 to 4, and from 27,158 to 13. |
 
 ## Preferences
 
 - One round of at most three hypotheses, then stop.
-- One warm-up run and five recorded runs, with the median, and the larger of the max-minus-min spread and 10% of the median as the noise floor, measured by each tester right before its candidate.
+- One warm-up run and five recorded runs, with the median, and on PostgreSQL a second series of five after five unrecorded runs for a prepared target. The noise floor is the larger of the max-minus-min spread and 10% of the median, measured by each tester right before its candidate.
 - One change per hypothesis, with combinations left to the next round.
 - The goal applies to the typical parameter set, and the other sets only need to avoid regressing.
 - A cardinality misestimate starts at a factor of 10.
