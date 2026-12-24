@@ -4,7 +4,7 @@ No skill loads this file. It records where each practice in `frie-java` comes fr
 
 ## Checked against the page
 
-Each of these was read on 2026-12-23 and supports the rule beside it.
+Each of these was read on 2026-12-23, or on 2026-12-24 where the row says so, and supports the rule beside it.
 
 | Rule | Source |
 |---|---|
@@ -23,13 +23,8 @@ Each of these was read on 2026-12-23 and supports the rule beside it.
 | AssertJ exception assertions and recursive comparison | AssertJ: https://docs.assertj.dev/assertj-core/3.27/assertions-guide/exception-assertions/ and https://docs.assertj.dev/assertj-core/3.27/assertions-guide/recursive-comparison/ |
 | Datafaker with a seeded `Random` | Datafaker: https://www.datafaker.net/documentation/usage/ |
 | `@WithSpan`, and trace identifiers in the log context | OpenTelemetry, Java agent annotations: https://opentelemetry.io/docs/zero-code/java/agent/annotations/ |
-
-## Not checked
-
-| Rule | What is missing |
-|---|---|
-| A caught `InterruptedException` restores the flag | No page was read. |
-| Java 21 as the floor | The current long-term support release was not confirmed. |
+| A caught `InterruptedException` restores the flag | Java 26 API, Thread: https://docs.oracle.com/en/java/javase/26/docs/api/java.base/java/lang/Thread.html. The Java 21 page does not include this guidance. Read on 2026-12-24. |
+| Java 21 is a supported long-term support release | Oracle Java SE Support Roadmap: https://www.oracle.com/java/technologies/java-se-support-roadmap.html. The latest one is 25, and 21 as the floor is Brandon's choice. Read on 2026-12-24. |
 
 ## Preferences
 

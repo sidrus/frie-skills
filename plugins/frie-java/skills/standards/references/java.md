@@ -1,6 +1,6 @@
 # Java
 
-Java 21 is the floor, set through the Gradle toolchain. Build through the Gradle wrapper, `./gradlew`. The repo chooses Groovy or Kotlin DSL, and library versions live in the version catalog, `gradle/libs.versions.toml`. The gate command is `./gradlew build`, which compiles under Error Prone, runs `spotlessCheck`, and runs the tests, unless the repo's `CLAUDE.md` specifies another.
+Java 21 is the floor, set through the Gradle toolchain, and a platform that requires a later release sets a higher one. Build through the Gradle wrapper, `./gradlew`. The repo chooses Groovy or Kotlin DSL, and library versions live in the version catalog, `gradle/libs.versions.toml`. The gate command is `./gradlew build`, which compiles under Error Prone, runs `spotlessCheck`, and runs the tests, unless the repo's `CLAUDE.md` specifies another.
 
 ## Formatting
 

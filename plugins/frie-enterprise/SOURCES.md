@@ -4,7 +4,7 @@ No skill loads this file. It records where each practice in `frie-enterprise` co
 
 ## Checked against the page
 
-Each of these was read on 2026-11-26 and supports the rule beside it.
+Each of these was read on 2026-11-26, or on 2026-12-24 where the row says so, and supports the rule beside it.
 
 | Rule | Source |
 |---|---|
@@ -15,6 +15,7 @@ Each of these was read on 2026-11-26 and supports the rule beside it.
 | Real managed dependencies in integration tests, and mocks only for unmanaged ones | Vladimir Khorikov, "When to Mock": https://enterprisecraftsmanship.com/posts/when-to-mock/ |
 | Logs correlated with traces through trace and span identifiers | OpenTelemetry documentation, Logs: https://opentelemetry.io/docs/concepts/signals/logs/ |
 | Metric cardinality as a design constraint | OpenTelemetry documentation, Metrics: https://opentelemetry.io/docs/concepts/signals/metrics/ |
+| Integrity in database constraints, and denormalized copies that drift | PostgreSQL, Constraints: https://www.postgresql.org/docs/current/ddl-constraints.html. Martin Kleppmann, "Using logs to build a solid data infrastructure": https://martin.kleppmann.com/2015/05/27/logs-for-data-infrastructure.html. Read on 2026-12-24. |
 
 ## Partly supported
 
@@ -24,13 +25,6 @@ Each of these was read on 2026-11-26 and supports the rule beside it.
 | N+1 queries rejected | Markus Winand, *Use The Index, Luke*: https://use-the-index-luke.com/sql/join/nested-loops-join-n1-problem. The page confirms the cost grows with the row count. It does not say a development profile hides it. |
 | Testcontainers as the integration test host | https://testcontainers.com/. The page confirms throwaway real dependencies in containers. It does not compare them with in-memory substitutes. |
 
-## Not checked
-
-| Rule | Intended source |
-|---|---|
-| Integrity in database constraints, and denormalized copies that drift | Martin Kleppmann, *Designing Data-Intensive Applications*. The book was not read. |
-| No unit tests over data access | Vladimir Khorikov, *Unit Testing Principles, Practices, and Patterns*. The book was not read. |
-
 ## Preferences
 
 - OpenTelemetry from the first commit.
@@ -38,3 +32,4 @@ Each of these was read on 2026-11-26 and supports the rule beside it.
 - Endpoint authorization as one parameterized test.
 - No stored procedure as a unit under test.
 - Empty collections stored as NULL.
+- No unit tests over data access.
