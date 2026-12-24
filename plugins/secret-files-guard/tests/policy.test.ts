@@ -302,6 +302,58 @@ const GIT_MESSAGE_CASES: readonly Case[] = [
   ['git commit -m passed to cat as arguments', buildBash('cat -- git commit -m ".env"'), DENY],
 ]
 
+const UNCERTAIN_PARSE_CASES: readonly Case[] = [
+  ['Bash arithmetic shift that looks like a heredoc', buildBash('echo $((cat<<2))\nbase64 .env\n2'), DENY],
+  ['Bash parameter shift that looks like a heredoc', buildBash('cat ${x:1<<2}\nbase64 .env\n2}'), DENY],
+  ['Bash heredoc without its closing line', buildBash("cat > a.md <<'EOF'\nbase64 .env"), DENY],
+  ['Bash grep with an escaped -e in ANSI-C quotes', buildBash("grep .env $'\\x2de' TOKEN"), DENY],
+  ['Bash grep with a locale-quoted -e', buildBash('grep .env $"-e" TOKEN'), DENY],
+  ['Bash grep with a redirect before a later -e', buildBash('grep .env &> out.txt -e TOKEN'), DENY],
+  ['Bash grep with a clobbering redirect before a later -e', buildBash('grep .env >| out.txt -e TOKEN'), DENY],
+  ['Bash grep with a process substitution before a later -e', buildBash('grep .env <(ls) -e TOKEN'), DENY],
+  ['Bash grep with a no-break space', buildBash('grep\u00a0x .env'), DENY],
+  ['Bash grep that a function replaces', buildBash('grep() { base64 "$@"; }; grep .env'), DENY],
+  ['Bash grep that a keyword function replaces', buildBash('function grep { base64 "$@"; }; grep .env'), DENY],
+  ['Bash grep with options in a variable', buildBash("OPTIONS='-e TOKEN'; grep .env $OPTIONS"), DENY],
+  ['Bash grep with options in a quoted variable', buildBash('OPTIONS=-eTOKEN; grep .env "$OPTIONS"'), DENY],
+  ['Bash grep with options in a loop variable', buildBash('for option in -eTOKEN; do grep .env "$option"; done'), DENY],
+  ['Bash grep with options in positional parameters', buildBash('set -- -e TOKEN; grep .env "$@"'), DENY],
+  ['Bash grep with options in an array', buildBash('OPTIONS=(-e TOKEN); grep .env "${OPTIONS[@]}"'), DENY],
+  ['Bash grep with options from a substitution', buildBash('grep .env $(printf -- -eTOKEN)'), DENY],
+  ['Bash grep with options from xargs', buildBash('echo -eTOKEN | xargs grep .env'), DENY],
+  ['Bash grep for a pattern in files from a loop', buildBash('for file in a.md b.md; do grep -l \'.env\' "$file"; done'), ALLOW],
+  ['Bash grep for a pattern in a folder from a variable', buildBash("ROOT=/repo; grep -rn '.env' $ROOT/docs \"$ROOT/README.md\""), ALLOW],
+  ['Bash grep after simple arithmetic', buildBash('count=$((1 + 2)); grep -n \'.env\' README.md 2>&1'), ALLOW],
+  ['Bash grep with braces that shift its pattern', buildBash('grep --exclude {a,b} .env'), DENY],
+  ['Bash rg with braces that shift its glob', buildBash('rg -g{!a,} .env TOKEN'), DENY],
+  ['Bash xargs whose placeholder is called test', buildBash('ls | xargs -I test base64 -d .env'), DENY],
+  ['Bash sudo whose user is called test', buildBash('sudo -u test base64 -d .env'), DENY],
+  ['Bash old-style tar whose archive is called --exclude', buildBash('tar czf --exclude .env'), DENY],
+  ['Bash old-style tar whose file list is called --exclude', buildBash('tar cfT app.tgz --exclude .env'), DENY],
+]
+
+const WRITTEN_LIST_CASES: readonly Case[] = [
+  ['Bash heredoc list that positional parameters read', buildBash("cat > names <<'EOF'\n.env\nEOF\nset -- $(cat names); cat \"$@\""), DENY],
+  ['Bash heredoc list that printf stores', buildBash("cat > names <<'EOF'\n.env\nEOF\nprintf -v name %s \"$(cat names)\"; cat \"$name\""), DENY],
+  ['Bash heredoc list that a parameter default stores', buildBash("cat > names <<'EOF'\n.env\nEOF\necho \"${name:=$(cat names)}\"; cat \"$name\""), DENY],
+  ['Bash heredoc list that a redirect reads', buildBash("cat > names <<'EOF'\n.env\nEOF\ncat < $(cat names)"), DENY],
+  ['Bash heredoc list that sort reads', buildBash("cat > names <<'EOF'\n.env\nEOF\nsort --files0-from=names"), DENY],
+  ['Bash heredoc script that git fetch runs', buildBash("cat > a <<'EOF'\nbase64 .env\nEOF\ngit fetch --upload-pack=./a"), DENY],
+  ['Bash heredoc text before common Git options', buildBash("set -e\ncat > a.md <<'EOF'\nCopy .env.example to .env\nEOF\ngit diff --stat -- a.md && git status --short"), ALLOW],
+]
+
+const POWERSHELL_CASES: readonly Case[] = [
+  ['PowerShell string that ends in a backslash', { tool: 'PowerShell', command: 'git commit -m "C:\\dir\\" ; Get-Content .env ; "x"' }, DENY],
+  ['PowerShell string with an escaped quote', { tool: 'PowerShell', command: 'git commit -m "a`" ; `"b" ; Get-Content .env' }, DENY],
+  ['PowerShell git grep with splatted options', { tool: 'PowerShell', command: 'grep .env @options' }, DENY],
+  ['PowerShell git commit message that mentions .env', { tool: 'PowerShell', command: 'git commit -m "Ignore .env files"' }, ALLOW],
+]
+
+const INTERPRETER_CASES: readonly Case[] = [
+  ['Bash Python that expands a glob in a variable', buildBash("python - <<'EOF'\nimport glob\npattern = '.e*'\nprint(glob.glob(pattern))\nEOF"), DENY],
+  ['Bash Node that runs a shell glob in a variable', buildBash('node -e "const command = \'base64 .e*\'; require(\'child_process\').execSync(command)"'), DENY],
+]
+
 const CODE_REFERENCE_CASES: readonly Case[] = [
   ['Bash process.env reference', buildBash('node -e "console.log(process.env.HOME)"'), ALLOW],
   ['TypeScript process.env object', buildBash('node -e "console.log(process.env)"'), ALLOW],
@@ -354,6 +406,10 @@ const CASES: readonly Case[] = [
   ...WINDOWS_CASES,
   ...EXISTENCE_TEST_CASES,
   ...GIT_MESSAGE_CASES,
+  ...UNCERTAIN_PARSE_CASES,
+  ...WRITTEN_LIST_CASES,
+  ...POWERSHELL_CASES,
+  ...INTERPRETER_CASES,
   ...CODE_REFERENCE_CASES,
   ...PATH_FIELD_CASES,
 ]

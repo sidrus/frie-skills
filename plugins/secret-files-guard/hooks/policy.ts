@@ -56,6 +56,7 @@ const ORDINARY_FILE = 'readme.md'
 const PATH_FIELD = /path|file|dir|uri/i
 const RIDER_PREFIX = 'mcp__rider__'
 const PATCH_HEADER = /^(\*\*\* (Add|Update|Delete) File:|\*\*\* Move to:|--- |\+\+\+ )/
+const POWERSHELL_SYNTAX = /[\\`\u2018-\u201e]|<#|(^|\s)@["'\w]/
 const SINGLE_EXCLUSION = /^![^\s,]*$/
 
 const QUOTING = /["'\\]/g
@@ -109,9 +110,12 @@ function listPatternFields(call: ToolInput): string[] {
   }
 }
 
+function removePowerShellText(command: string): string {
+  return normalizeSeparators(POWERSHELL_SYNTAX.test(command) ? command : removeInertText(command))
+}
+
 function listCommands(call: ToolInput): string[] {
-  const commands = selectStrings([call.command]).map(removeInertText)
-  return call.tool === 'PowerShell' ? commands.map(normalizeSeparators) : commands
+  return selectStrings([call.command]).map(call.tool === 'PowerShell' ? removePowerShellText : removeInertText)
 }
 
 function listGlobbedCommands(call: ToolInput): string[] {
