@@ -42,8 +42,7 @@ public async Task<bool> HasOpenOrderAsync(Guid storeId, CancellationToken cancel
 Chains nested inside another call's arguments are left alone, because splitting them obscures the outer call's shape.
 
 ```csharp
-var orders = await AsyncStreams.FlattenAsync(
-    Sut([[order]]).ListBatchesAsync(cancellationToken));
+var total = Money.Sum(order.Lines.Where(line => line.IsTaxable).Select(line => line.Price), currency);
 ```
 
 ## Receiver placement
@@ -51,9 +50,9 @@ var orders = await AsyncStreams.FlattenAsync(
 The receiver takes a line of its own, so the chain reads as a source followed by its steps.
 
 ```csharp
-_gateway
-    .QuoteAsync(Arg.Any<ShippingRequest>(), cancellationToken)
-    .Returns(new ShippingQuote(order.Id, rate));
+orders
+    .GroupBy(order => order.StoreId)
+    .ToDictionary(group => group.Key, group => group.Count());
 ```
 
 Three kinds of receiver keep their first operator on the same line, because a line of their own adds no clarity.
@@ -76,7 +75,7 @@ string.Concat(tokens)
 Types and static classes, recognizable by their leading capital under normal .NET naming rules.
 
 ```csharp
-Fakes.Faker<Order>()
+OrderFakes.CreateFaker(seed)
     .RuleFor(order => order.StoreId, storeId)
     .RuleFor(order => order.Lines, lines)
     .Generate();
@@ -84,7 +83,7 @@ Fakes.Faker<Order>()
 
 ## Assertions
 
-Assertion chains containing `.Should()` stay exactly as written. They read as one sentence, and splitting them hurts readability more than it helps.
+Assertion chains containing `.Should()` stay exactly as written. They read as one sentence.
 
 ```csharp
 orders.Should().HaveCount(3);
@@ -115,15 +114,3 @@ internal sealed class OrderPipelineFactory(
     IOrderEventPublisher publisher,
     ILoggerFactory loggerFactory) : IOrderPipelineFactory
 ```
-
-## Applying this to an existing codebase
-
-Regex cannot do this safely. Raw string literals, interpolated strings, and comments all contain parens and dots that must not move, and a line-oriented pass will corrupt embedded SQL.
-
-Use a throwaway console app that references `Microsoft.CodeAnalysis.CSharp`, parse with `LanguageVersion.Preview` so C# 14 `extension(T)` blocks parse cleanly, and collect edits as offset splices keyed off token positions.
-
-- Check `GetDiagnostics()` for errors per file and skip anything that fails to parse rather than rewriting a bad tree.
-- Find chains by walking `InvocationExpressionSyntax` down through `MemberAccessExpressionSyntax`, and only act on chains whose parent is a statement, a return, an arrow body, or a variable initializer. That parent check excludes nested chains.
-- Run it to a fixpoint. A second pass should report zero edits, which shows the rules are consistent rather than undoing each other.
-- Finish with `dotnet format --verify-no-changes`. If it reports work to do, the rewriter has introduced something that code cleanup rejects.
-- Verify with a full build and the whole test suite. Every edit is whitespace, so any behavior change means a bug in the rewriter.

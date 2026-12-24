@@ -10,8 +10,8 @@ Spotless with palantir-java-format owns all layout **(tooling)**. Run `./gradlew
 
 - Every package has a `package-info.java` annotated `@NullMarked` from JSpecify, so everything is non-null unless marked. NullAway runs under Error Prone at error severity **(tooling)** and proves non-null values at every call site, so they get no guard.
 - `@Nullable` from `org.jspecify.annotations` marks each exception, in type-use position: `@Nullable Address`, `String @Nullable []`. First-party code uses no other nullness annotations, such as `javax.annotation` or `org.jetbrains.annotations`.
-- The guard that fails loudly is `Objects.requireNonNull`, for a value from unannotated code, such as a library return, that is null only through a bug. Never use NullAway's `castToNonNull` or an `assert`, which is off at runtime.
-- `Optional` is a return type only, never a field, a parameter, or a collection element. Consume it with `map`, `orElse`, `ifPresentOrElse`, or `orElseThrow()` after an emptiness guard.
+- The guard that fails loudly is `Objects.requireNonNull`, for a value from unannotated code, such as a library return, that is null only through a bug. Never use a `castToNonNull` helper, or an `assert`, which is off at runtime.
+- A lookup whose only failure is absence returns `Optional`. It is a return type only, never a field, a parameter, or a collection element. Consume it with `map`, `orElse`, `ifPresentOrElse`, or `orElseThrow()` after an emptiness guard.
 
 ## Types
 

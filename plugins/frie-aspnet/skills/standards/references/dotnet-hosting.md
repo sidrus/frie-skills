@@ -10,13 +10,13 @@ Types that bind to `IOptions` are records.
 
 Every log call goes through `[LoggerMessage]` source generation, as `public static partial void X(this ILogger logger, ...)` extension methods in one `*Log.cs` static partial class per feature.
 
-This is CA1848 **(tooling)** where the repo sets `dotnet_diagnostic.CA1848.severity = warning`. CA rules run during build with no extra property or package, so a direct `logger.LogInformation(...)` call fails the build rather than waiting for review.
-
-A catch that expects its exception logs through the feature's `*Log.cs` extensions.
+This is CA1848 **(tooling)** where the repo sets `dotnet_diagnostic.CA1848.severity = warning`. The rule is off by default, so everywhere else you apply it by hand.
 
 ## Observability
 
-Serilog is the logging framework. It is registered as the `ILogger` provider, so the `[LoggerMessage]` calls flow through it, and it exports to OpenTelemetry through `Serilog.Sinks.OpenTelemetry`. `frie-enterprise:standards` decides what must be instrumented and what gets a metric.
+Serilog is the logging framework. It is registered as the `ILogger` provider, so the `[LoggerMessage]` calls flow through it, and it exports to OpenTelemetry through `Serilog.Sinks.OpenTelemetry`.
+
+Traces and metrics are registered through `OpenTelemetry.Extensions.Hosting` and exported with `OpenTelemetry.Exporter.OpenTelemetryProtocol`. The instrumentation packages are `OpenTelemetry.Instrumentation.AspNetCore`, `OpenTelemetry.Instrumentation.Http`, and the database's own, which is `Npgsql.OpenTelemetry` or `OpenTelemetry.Instrumentation.SqlClient`. A manual span comes from the subsystem's `ActivitySource`, which `AddSource` registers. `frie-enterprise:standards` decides what must be instrumented and what gets a metric.
 
 ## HTTP
 
@@ -27,7 +27,7 @@ Serilog is the logging framework. It is registered as the `ILogger` provider, so
 
 Match these shapes rather than re-deriving them from the rules above.
 
-Logging, one `*Log.cs` per feature. This is the one place the `this` parameter style is correct, because the source generator requires it:
+Logging, one `*Log.cs` per feature. This is the one place the `this` parameter style is correct, because the source generator's documentation has no `extension(T)` form:
 
 ```csharp
 internal static partial class OrderLog

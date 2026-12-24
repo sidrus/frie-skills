@@ -12,9 +12,7 @@ The repository is the data-access layer. It is the only type that touches data e
 
 ## Data entities
 
-Every table read or written gets a `*Entity`. It is shaped by the table, so it holds the column nullability, the raw JSON string, and the identity key, and it stays behind the repository. It never doubles as the domain record, even when the two currently have the same members, because hand-written SQL has no model configuration to absorb a later difference in shape.
-
-Both directions of the entity boundary live in one `internal` `*EntityMappingExtensions.cs` of `extension(T)` blocks. A collection is stored as a JSON string, and an empty collection is stored as null:
+A `*Entity` holds the column nullability, the raw JSON string, and the identity key, and it stays behind the repository. A collection is stored as a JSON string, and an empty collection is stored as null:
 
 ```csharp
 internal static class OrderEntityMappingExtensions

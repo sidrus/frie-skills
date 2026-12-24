@@ -1,11 +1,13 @@
+import { listGlobText, removeInertText } from './shell'
+
 export type ToolInput = { readonly tool: string; readonly [field: string]: unknown }
 
 const SECRET_NAMES = new RegExp(
   [
     String.raw`(?<![a-z])local\.json`,
     String.raw`appsettings[^\s"']*[*?]`,
-    String.raw`(?<![\w.-])\.env(?!\.(ctmpl|example|sample|template|dist|defaults)\b)(?![\w-])`,
-    String.raw`(?<=[\w-])(?<!process|import\.meta|\bself|\bthis)\.env(?![\w.-])`,
+    String.raw`(?<![\w.-])\.env(?!\.(ctmpl|example|sample|template|dist|defaults)\b)(?![\w(-])`,
+    String.raw`(?<=[\w-])(?<!process|import\.meta|\bself|\bthis)\.env(?![\w.(-])`,
     String.raw`(?<![\w.-])(\.envrc|\.npmrc|\.pypirc|\.netrc|_netrc|\.git-credentials|\.pgpass|\.my\.cnf|\.vault-token)(?![\w.-])`,
     String.raw`(?<![\w-])id_(rsa|dsa|ecdsa|ed25519)(?![\w.-]*\.pub(?![\w.-]))`,
     String.raw`\.(pem|p12|pfx|jks)(?![\w.-])`,
@@ -20,7 +22,7 @@ const SECRET_NAMES = new RegExp(
     String.raw`\.claude[/\\]\.credentials\.json`,
     String.raw`gcloud[/\\](application_default_credentials\.json|credentials\.db|access_tokens\.db|legacy_credentials)`,
     String.raw`\.azure[/\\](msal_token_cache|accessTokens|service_principal_entries)`,
-    String.raw`gh[/\\]hosts\.yml`,
+    String.raw`(gh|GitHub CLI)[/\\]hosts\.yml`,
     String.raw`[/\\]proc[/\\]\S+[/\\]environ\b`,
   ].join('|'),
   'i',
@@ -54,20 +56,18 @@ const ORDINARY_FILE = 'readme.md'
 const PATH_FIELD = /path|file|dir|uri/i
 const RIDER_PREFIX = 'mcp__rider__'
 const PATCH_HEADER = /^(\*\*\* (Add|Update|Delete) File:|\*\*\* Move to:|--- |\+\+\+ )/
-const EXISTENCE_TEST =
-  /(?<=(^|[;&|(!]|\b(if|elif|while|until))\s*)(\btest|\[\[?)\s+-[edfhLrsx]\s+("[^"$`]*"|'[^']*'|[^\s;&|\]$`"']+)\s*(\]\]?)?/gm
-const GIT_MESSAGE =
-  /(?<=\bgit\b[^;&|\n]*\b(commit|tag|merge|stash|notes)\b[^;&|\n]*\s(-m|--message)[=\s])("[^"$`]*"|'[^']*')/g
+const POWERSHELL_SYNTAX = /[\\`\u2018-\u201e]|<#|(^|\s)@["'\w]/
+const SINGLE_EXCLUSION = /^![^\s,]*$/
 
-const QUOTING =/["'\\]/g
+const QUOTING = /["'\\]/g
 const EXTGLOB = /([@?*+!])\(([^()]*)\)/g
 const WHITESPACE = /\s+/
-const BRACE_GROUP =/\{([^{}]*,[^{}]*)\}/
+const BRACE_GROUP = /\{([^{}]*,[^{}]*)\}/
 const MAX_EXPANSIONS = 256
 const TOKEN_SEPARATOR = /[\s;|&<>()=,`]+/
 const DOT_GLOB_SWITCH = /\bdotglob\b|\bGLOBIGNORE=/
 const GLOB_CHARACTER = /[*?[]/
-const BARE_STAR = /^\*+$/
+const EVERY_NAME = /^\*+(\.\*)?$/
 const POSIX_CLASS_BRACKET = /\[[!^]?[^\]]*\[:\w+:\][^\]]*\]/g
 const CARET_NEGATION = /\[\^/g
 const GLOB_LITERAL = /[.+^$(){}|]/g
@@ -86,6 +86,10 @@ export function collectStrings(value: unknown): string[] {
   return Object.values(value).flatMap(collectStrings)
 }
 
+function normalizeSeparators(path: string): string {
+  return path.replaceAll('\\', '/')
+}
+
 function listPatchHeaders(call: ToolInput): string[] {
   const [patch = ''] = selectStrings([call.input, call.patch])
   return patch.split('\n').filter(line => PATCH_HEADER.test(line))
@@ -94,7 +98,7 @@ function listPatchHeaders(call: ToolInput): string[] {
 function listPatternFields(call: ToolInput): string[] {
   switch (call.tool) {
     case 'Grep':
-      return selectStrings([call.glob])
+      return selectStrings([call.glob]).filter(glob => !SINGLE_EXCLUSION.test(glob))
     case 'Glob':
       return selectStrings([call.pattern])
     case `${RIDER_PREFIX}apply_patch`:
@@ -106,11 +110,17 @@ function listPatternFields(call: ToolInput): string[] {
   }
 }
 
+function removePowerShellText(command: string): string {
+  return normalizeSeparators(POWERSHELL_SYNTAX.test(command) ? command : removeInertText(command))
+}
+
 function listCommands(call: ToolInput): string[] {
-  const commands = selectStrings([call.command]).map(command =>
-    command.replace(EXISTENCE_TEST, '').replace(GIT_MESSAGE, ''),
-  )
-  return call.tool === 'PowerShell' ? commands.map(command => command.replaceAll('\\', '/')) : commands
+  return selectStrings([call.command]).map(call.tool === 'PowerShell' ? removePowerShellText : removeInertText)
+}
+
+function listGlobbedCommands(call: ToolInput): string[] {
+  const commands = listCommands(call)
+  return call.tool === 'PowerShell' ? commands : commands.flatMap(listGlobText)
 }
 
 function rewriteExtglobChoice(operator: string, choices: string): string {
@@ -177,7 +187,7 @@ function isRiskyGlob(token: string): boolean {
   if (pattern === undefined) {
     return false
   }
-  const canMatchLeadingDot = base.startsWith('.') || (GLOB_CHARACTER.test(base.charAt(0)) && !BARE_STAR.test(base))
+  const canMatchLeadingDot = base.startsWith('.') || (GLOB_CHARACTER.test(base.charAt(0)) && !EVERY_NAME.test(base))
   const isBroad = pattern.test(ORDINARY_FILE)
   return SAMPLE_SECRET_FILES.some(name => pattern.test(name) && (name.startsWith('.') ? canMatchLeadingDot : !isBroad))
 }
@@ -198,12 +208,12 @@ export function isSecretPath(path: string): boolean {
 }
 
 export function reachesSecret(call: ToolInput): boolean {
-  const paths = [...listFilePaths(call), ...listPatternFields(call)]
-  const raw = [...paths, ...listCommands(call)]
-  const plain = raw.flatMap(expandShellSpellings)
+  const paths = [...listFilePaths(call), ...listPatternFields(call)].map(normalizeSeparators)
+  const targets = [...paths, ...listCommands(call)]
+  const globbedTargets = [...paths, ...listGlobbedCommands(call)]
   return (
     paths.some(path => KEY_FILE.test(path)) ||
-    plain.some(hasRiskyGlob) ||
-    [...raw, ...plain].some(target => SECRET_NAMES.test(target))
+    globbedTargets.flatMap(expandShellSpellings).some(hasRiskyGlob) ||
+    [...targets, ...targets.flatMap(expandShellSpellings)].some(target => SECRET_NAMES.test(target))
   )
 }

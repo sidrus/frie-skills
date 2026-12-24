@@ -26,6 +26,24 @@ describe('findBritishSpellings', () => {
     expect(findBritishSpellings({ tool: 'Write', content })).toEqual([])
   })
 
+  test('returns nothing when a camelCase name only joins into the pattern', () => {
+    expect(findBritishSpellings({ tool: 'Write', content: 'const characterIsEscaped = localIsEdited' })).toEqual([])
+  })
+
+  test('returns the whole name when one word of it is British', () => {
+    expect(findBritishSpellings({ tool: 'Write', content: 'backgroundColour RGBColour' })).toEqual(['backgroundColour', 'RGBColour'])
+  })
+
+  test('returns nothing when the name belongs to a library', () => {
+    const content = 'aria-labelledby ariaLabelledBy MonoBehaviour BlockBehaviour updateFromNeighbourShapes isCancelled CancelledError'
+
+    expect(findBritishSpellings({ tool: 'Write', content })).toEqual([])
+  })
+
+  test('returns nothing when the word is greyhound', () => {
+    expect(findBritishSpellings({ tool: 'Write', content: 'a greyhound' })).toEqual([])
+  })
+
   test('returns the less common -our spellings when Write content adds them', () => {
     const words = ['flavours', 'humour', 'harbour', 'armour', 'endeavour', 'rigour', 'vigour', 'odour', 'vapour', 'savoury']
 

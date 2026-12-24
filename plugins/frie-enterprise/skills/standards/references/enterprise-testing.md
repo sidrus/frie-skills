@@ -4,9 +4,9 @@ The `engineering-patterns` testing reference holds the rules for every test. Thi
 
 ## Integration tests
 
-Integration tests use Testcontainers for managed dependencies such as a database or cache. Mock only unmanaged externals, meaning an identity provider or a third-party API. They need Docker.
+Integration tests use Testcontainers for managed dependencies such as a database or cache. Fake only unmanaged externals, meaning an identity provider or a third-party API. They need Docker.
 
-Data access has no unit tests, so integration tests over the real built schema are what verify it.
+Data access isn't unit tested, because such a test only asserts that the mapping library still works. Integration tests over the real built schema verify it.
 
 ## What not to test
 

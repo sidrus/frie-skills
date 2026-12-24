@@ -1,61 +1,31 @@
-import type { On, SessionMessage } from 'claude-code'
+import type { On } from 'claude-code'
+import { findMissing, normalizeSlashes, TESTING, writeDenial, type Requirement } from './gate'
 
-const STANDARDS = 'standards/references'
-const CSHARP = `${STANDARDS}/csharp.md`
-const CSHARP_TESTING = `${STANDARDS}/csharp-testing.md`
-const FORMATTING = `${STANDARDS}/formatting.md`
-const TESTING = 'engineering-patterns/references/testing.md'
-const EXEMPT_PATH = /^\/tmp\/|\/scratchpad\/|\/obj\/|\/bin\/|\/node_modules\//
-const TEST_PATH = /\/[Tt]ests?\/|\/[^/]*Tests?(\/|\.(cs|razor)$)/
 const CSHARP_FILE = /\.(cs|razor)$/
-const REFERENCES: readonly string[] = [CSHARP, FORMATTING]
-const TEST_REFERENCES: readonly string[] = [...REFERENCES, CSHARP_TESTING, TESTING]
+const BUILD_OUTPUT = /\/obj\/|\/bin\/(Debug|Release)\//
+const TEST_PATH = /\/[Tt]ests?\/|\/[^/]*Tests?(\/|\.(cs|razor)$)/
 
-function normalizeSlashes(path: string): string {
-  return path.replaceAll('\\', '/')
+function buildReference(reference: string): Requirement {
+  return { plugin: 'frie-dotnet', skill: 'standards', reference }
 }
 
-function listRequiredReferences(file: string): readonly string[] {
-  if (EXEMPT_PATH.test(file) || !CSHARP_FILE.test(file)) {
+const SOURCE_REFERENCES = [buildReference('csharp.md'), buildReference('formatting.md')]
+const TEST_REFERENCES = [...SOURCE_REFERENCES, buildReference('csharp-testing.md'), TESTING]
+
+function listRequirements(file: string): readonly Requirement[] {
+  if (!CSHARP_FILE.test(file) || BUILD_OUTPUT.test(file)) {
     return []
   }
-  return TEST_PATH.test(file) ? TEST_REFERENCES : REFERENCES
-}
-
-function locateReference(reference: string, root: string): string {
-  return reference === TESTING ? `${TESTING} in the frie-core plugin` : `${root}/skills/${reference}`
-}
-
-function writeDenial(missing: readonly string[]): string {
-  const paths = missing.join(', ')
-  return `BLOCKED by the standards gate. Brandon requires the reference for what you touch to be read BEFORE the first edit, not as a check afterward. Not read in full yet in this context window: ${paths}. Read each one with the Read tool and no offset or limit, then repeat this edit. Reading them is the entire point, so do not route around this by writing the file through Bash.`
-}
-
-function listFullReads(transcript: SessionMessage[]): string[] {
-  return transcript
-    .flatMap(message => message.toolUses)
-    .filter(use => use.tool === 'Read' && use.isError === undefined && use.input.offset === undefined && use.input.limit === undefined)
-    .map(use => use.input.file_path)
-    .filter(path => typeof path === 'string')
-    .map(normalizeSlashes)
+  return TEST_PATH.test(file) ? TEST_REFERENCES : SOURCE_REFERENCES
 }
 
 export function registerStandardsGate(on: On) {
   on('tool.call', { tool: ['Edit', 'Write'] }, async ($, e, next) => {
     const file = normalizeSlashes(e.file_path)
-    const required = listRequiredReferences(file)
-    if (required.length === 0) {
-      return next(e)
-    }
-    const transcript = await $.session.messages({ agentId: e.agentId })
-    if (!Array.isArray(transcript)) {
-      return next(e)
-    }
-    const reads = listFullReads(transcript)
-    const missing = required.filter(reference => !reads.some(path => path.endsWith(`/${reference}`)))
+    const missing = await findMissing($, e, listRequirements(file))
     if (missing.length === 0) {
       return next(e)
     }
-    return { deny: writeDenial(missing.map(reference => locateReference(reference, $.plugin.root))) }
+    return { deny: writeDenial('C# standards', missing) }
   }).catch(($, e, next) => next(e))
 }

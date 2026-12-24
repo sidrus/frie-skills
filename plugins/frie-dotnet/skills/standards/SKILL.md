@@ -14,6 +14,7 @@ It holds nothing about hosting, data access, or Blazor. A .NET service or Blazor
 | Touching | Read |
 |---|---|
 | `*.cs` or `*.razor` | `references/csharp.md`, and `references/formatting.md` for line breaking and chain layout |
-| a test, meaning any file under a `test` or `tests` folder or in a project whose name ends in `Test` or `Tests` | the references above, `references/csharp-testing.md`, and the `engineering-patterns` testing reference |
+| the formatting of a whole repo in one pass | the references above and `references/reformatting.md` |
+| a test, meaning any file under a `test` or `tests` folder or in a project whose name ends in `Test` or `Tests` | `references/csharp.md`, `references/formatting.md`, `references/csharp-testing.md`, and the `engineering-patterns` testing reference |
 
 Read the reference **before** the first edit, not as a check afterward. `csharp.md` ends with canonical shapes. Copy those rather than re-deriving them from the rules.

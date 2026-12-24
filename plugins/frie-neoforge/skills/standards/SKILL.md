@@ -16,4 +16,4 @@ Read `minecraft_version` and `neo_version` from `gradle.properties`, then read `
 | 21.0 and 21.1 (Minecraft 1.21 and 1.21.1) | `references/neoforge-21.1.md` |
 | 21.4 and later (Minecraft 1.21.4 onward) | `references/neoforge-21.4.md` |
 
-A version with no reference, and an API its reference does not name, is looked up on `docs.neoforged.net` for that exact version rather than from memory.
+Look up a version with no reference, or an API its reference doesn't cover, on `docs.neoforged.net` for that exact version rather than from memory.

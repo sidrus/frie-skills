@@ -46,7 +46,7 @@ A shared control in `Features/Components/` wraps a library component with the ap
 
 ## Render mode
 
-The app sets its render mode once, on `<Routes>` in `App.razor`, so the whole app is interactive and pages inherit it. Don't repeat `@rendermode` on a page or component. It is a silent no-op that implies a per-page choice which doesn't exist.
+The app sets its render mode once, on `<Routes>` in `App.razor`, so the whole app is interactive and pages inherit it. Don't set `@rendermode` on a page or component. Repeating the app's mode implies a per-page choice that doesn't exist, and a different interactive mode under an interactive parent is a runtime error.
 
 ## Cancellation
 

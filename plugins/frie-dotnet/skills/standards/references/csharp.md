@@ -2,7 +2,7 @@
 
 ## Nullability
 
-- `is null` and `is not null`, never `== null`. No first-party analyzer covers this. Roslynator RCS1248 does, and it correctly leaves expression trees alone, so in a repo referencing that package with `dotnet_diagnostic.RCS1248.severity = warning` this is **(tooling)**. Everywhere else you apply it by hand.
+- `is null` and `is not null`, never `== null`. No first-party analyzer covers this. Roslynator RCS1248 does, and it correctly leaves expression trees alone, so in a repo that references the package and sets `dotnet_diagnostic.RCS1248.severity = warning` and `roslynator_null_check_style = pattern_matching` this is **(tooling)**. Everywhere else you apply it by hand.
   - Exception: expression-tree lambdas require `== null`, because `is null` is CS8122 there **(tooling)**. A collection expression `[]` is likewise CS9175 in an expression tree, so use `Array.Empty<T>()`. Don't comment either exception. In practice this comes up only under a LINQ provider, in EF `HasConversion`, `ValueComparer`, and LINQ-to-entities predicates. It never arises in Dapper, where the predicate is SQL.
 - Never the null-forgiving `!`. Use `?.` with a `?? fallback`, or a guard that fails loudly.
 
@@ -24,7 +24,7 @@
 ## Signatures and naming
 
 - The trailing cancellation parameter is a `CancellationToken` named `cancellationToken`, never `ct`.
-- A value hoisted out of a signature is a `private static readonly` field.
+- A value hoisted out of a signature is a `const` when it is a compile-time constant, and a `private static readonly` field otherwise.
 - A member that takes no arguments, has no side effects, and only returns a value is a property, never a method.
 - Return the concrete type when it is known, so `MemoryStream` rather than `Stream`.
 - Return a named record, never a tuple, private helpers included.
@@ -45,6 +45,8 @@ XML docs go on a subsystem's contract whatever its visibility, because a subsyst
 - A wrapped exception passes the original as its `innerException`.
 
 ## Control flow
+
+A dispatch over a closed set of cases is a switch expression. From C# 15 the set is a `union` or a `closed` record hierarchy, and the compiler warns on a missed case, so write no discard arm. On an earlier version, and for an enum, the discard arm throws.
 
 Braces on every body are IDE0011 via `csharp_prefer_braces`, but an `IDE*` rule only fires during build when the project sets `EnforceCodeStyleInBuild`, so in a repo without that property it is an IDE-only hint and you apply it by hand.
 
