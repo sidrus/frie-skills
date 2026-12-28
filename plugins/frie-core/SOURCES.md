@@ -170,7 +170,7 @@ These are Brandon's own choices. The note gives the nearest published idea where
 
 | Rule | Stated in | Note |
 |---|---|---|
-| The precedence order of the conversation, the repo's instructions, the `frie-` skills, other skills, and existing code | `SKILL.md`, Precedence | PEP 8 (https://peps.python.org/pep-0008/) supports only that a project guide outranks a general one. |
+| The precedence order of the conversation, the repo's instructions, the company's standards, the `frie-` skills, other skills, and existing code | `SKILL.md`, Precedence | PEP 8 (https://peps.python.org/pep-0008/) supports only that a project guide outranks a general one. |
 | A rule marked **(tooling)** holds whether or not the repo enforces it | `SKILL.md`, Suppressions | |
 | An argument that is a literal at every call site becomes a named constant, or the operation is split | `SKILL.md`, Signatures | Fowler's "Flag Argument" (https://martinfowler.com/bliki/FlagArgument.html) is the nearest idea, and it covers flags only. |
 | A dispatch stays one switch while every arm is trivial | `SKILL.md`, Control flow | Fowler's guard clause refactoring covers the early guard and says nothing about keeping the switch. |

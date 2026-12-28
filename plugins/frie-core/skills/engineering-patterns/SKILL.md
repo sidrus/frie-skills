@@ -48,13 +48,14 @@ These five are the rules broken most often. Each has its section below.
 
 ## Precedence
 
-When two sources disagree, the earlier one in this list wins.
+When two sources disagree, the earlier one in this list wins. The order applies to every rule in the `frie-` skills, including one stated as absolute.
 
 1. What the user says in the conversation.
 2. The repo's `CLAUDE.md` or `AGENTS.md`, for anything it states explicitly, whether a fact or a policy.
-3. The `frie-` skills. Two of them disagreeing is a defect, so report it and follow the lower layer.
-4. Other installed skills.
-5. Existing code. Code that disagrees with the first three is drift, never precedent.
+3. The standards of the company that owns the repo, whether a skill or a document states them.
+4. The `frie-` skills. Two of them disagreeing is a defect, so report it and follow the lower layer.
+5. Other installed skills.
+6. Existing code. Code that disagrees with the first four is drift, never precedent.
 
 These rules bind what a change writes or rewrites. Drift the change does not write, including elsewhere in a file it touches, is listed in the report and not fixed unless asked. That covers existing duplication between two sites the change does not write, existing suppressions, and existing comments that are still true.
 
