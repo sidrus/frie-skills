@@ -60,7 +60,7 @@ Right: `assert_equal(order.total, summary.total)`. Wrong: `assert_true(summary.t
 
 ## Test structure
 
-- A test verifies one behavior. A name that needs "and" is two tests.
+- A test verifies one scenario and asserts everything its act causes, such as the returned value, the saved row, and the published message. Two tests with the same arrange and act are one test.
 - A test body is straight-line arrange, act, assert, with no loops and no conditionals. A set of cases uses the runner's parameterized-test feature.
 - Every test builds its own state and passes alone, in any order, and in parallel. No test reads state another test wrote, including statics, files, and database rows.
 - A test never sleeps, never reads the system clock, and never waits on a timeout. Time comes from the injected clock `SKILL.md` requires, and asynchronous work is awaited through a completion signal.
